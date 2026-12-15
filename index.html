@@ -12,10 +12,10 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-D-y8fz6_.js"></script>
+    <script type="module" crossorigin src="./assets/index-CFTVRw2V.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-DpezTgD2.js">
     <link rel="modulepreload" crossorigin href="./assets/rapier-OnF19VgH.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BzeP67_F.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-yME5bkle.css">
   </head>
   <body data-phase="loading">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -88,7 +88,7 @@
         <button class="cta" id="start">
           <span>Start Race</span><svg><use href="#step" /></svg>
         </button>
-        <div class="touchTip">Auto throttle · Brake before turns · Hold Brake to reverse</div>
+        <div class="touchTip">Hold GAS to accelerate · Brake before turns · Hold Brake to reverse</div>
         <p id="record"></p>
       </section>
       <section id="hold">
@@ -121,6 +121,7 @@
     </main>
     <footer>
       <div id="brawlKeys">
+        <span><kbd>W</kbd><kbd>↑</kbd>Throttle</span>
         <span><kbd>SPACE</kbd>Attack</span>
         <span><kbd>K</kbd>Block</span>
         <span><kbd>A</kbd><kbd>D</kbd>Change lanes</span>
@@ -199,6 +200,7 @@
           <svg style="transform: rotate(180deg)"><use href="#arrow" /></svg>
         </button>
         <button data-input="drift">Drift</button>
+        <button data-input="gas" aria-label="Gas">Gas</button>
       </div>
       <div>
         <button data-input="guard" aria-label="Block">
