@@ -12,8 +12,8 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-B1dCI1w0.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-CUWQjw06.js">
+    <script type="module" crossorigin src="./assets/index-BkdwU4Q0.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-C5Fy4njI.js">
     <link rel="modulepreload" crossorigin href="./assets/rapier-OnF19VgH.js">
     <link rel="stylesheet" crossorigin href="./assets/index-CaryrRwO.css">
   </head>
@@ -69,7 +69,7 @@
       <section id="intro">
         <div class="eyebrow"><i></i>COSTA ROSSA &nbsp; / &nbsp; 01</div>
         <h1>REDLINE</h1>
-        <div class="route"><strong>落日海岬</strong><em></em><span>200 M</span>短程冲刺</div>
+        <div class="route"><strong>落日海岬</strong><em></em><span data-length></span>公路赛</div>
         <button class="cta" id="start">
           <span>开始比赛</span><svg><use href="#step" /></svg>
         </button>
@@ -87,7 +87,7 @@
         </div>
       </section>
       <section id="end">
-        <div class="eyebrow"><i></i>FINISH &nbsp; / &nbsp; 200 M</div>
+        <div class="eyebrow"><i></i>FINISH &nbsp; / &nbsp; <span data-length></span></div>
         <h2 id="result"></h2>
         <div class="summary">
           <div>完赛时间<b id="finalTime"></b></div>
@@ -126,7 +126,7 @@
       <div class="distance">
         <time id="time">0.000</time>
         <div class="rail"><i id="routeFill"></i></div>
-        <span id="left">200 M</span>
+        <span id="left" data-length></span>
       </div>
       <div class="meter">
         <i id="gear"></i><b id="speed">0</b> KM/H
