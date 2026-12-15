@@ -1,3 +1,4 @@
+import { machines } from './lineup.ts'
 import { pace, coastDrag } from './powertrain.ts'
 import type { Bike, Controls, Sprint } from './race.ts'
 import { curvature, heading, grade } from './track.ts'
@@ -16,13 +17,13 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
   // Bend assist can limit speed while coasting, but never open the throttle.
   const limit = (target - b.v) * 3.2
   const power = b.s > 191 ? (boost ? 23 : 14) : boost ? 17 : 9.9
-  const drive = gas ? power : min(0, -coastDrag(b.v) - 9.81 * grade(b.s))
+  const drive = gas ? power * machines[b.model].power : min(0, -coastDrag(b.v) - 9.81 * grade(b.s))
   const requested = c.brake ? -22 : max(-22, min(limit, drive))
   const previousSpeed = b.v
   b.v = max(0, b.v + requested * dt)
   const acceleration = (b.v - previousSpeed) / dt
   b.braking = b.v > 0 && (c.brake || (limit < -2 && limit <= drive))
-  b.steer = blend(b.steer, c.steer, 17, dt)
+  b.steer = blend(b.steer, c.steer, 17 * machines[b.model].steering, dt)
   b.slide = blend(b.slide, c.drift && b.v > 8 ? 1 : 0, 10, dt)
   const speed = min(1, b.v / 5)
   let lateral = b.steer * (5.6 + 1.4 * b.slide)
@@ -85,6 +86,9 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
   b.fork = curve * 1.58 + sideways * 0.014
   return {
     boost,
-    velocity: { x: v * sin(angle) + sideways * cos(angle), z: -v * cos(angle) + sideways * sin(angle) },
+    velocity: {
+      x: v * sin(angle) + sideways * cos(angle),
+      z: -v * cos(angle) + sideways * sin(angle),
+    },
   }
 }

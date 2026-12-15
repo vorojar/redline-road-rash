@@ -111,8 +111,8 @@ export function teamJacket(tint: T.Color, number: string, index: number, grain: 
   const map = painted(index ? 1024 : 2048, index ? 512 : 1024, (g) => {
     g.scale(g.canvas.width / 1200, g.canvas.height / 600)
     const { polygon, seam, print } = drawing(g)
-    const main = [color, ink, color, milk][index]
-    const stripe = [milk, color, ink, ink][index]
+    const main = [ink, color, '#452f20', milk][index]
+    const stripe = [color, milk, color, ink][index]
     g.fillStyle = main
     g.fillRect(0, 0, 1200, 600)
     for (const k of [-1, 1]) {
@@ -154,9 +154,20 @@ export function teamJacket(tint: T.Color, number: string, index: number, grain: 
       g.restore()
     }
     crest(g, 600, 108, 0.72)
+    if (index === 0) {
+      for (const k of [-1, 1]) {
+        g.save()
+        g.translate(600, 0)
+        g.scale(k, 1)
+        polygon(color, 28, 358, 169, 162, 192, 154, 149, 272, 104, 297, 66, 388)
+        seam(26, 355, 165, 164, 189, 149)
+        g.restore()
+      }
+    }
     // Team numeral with an off-register colour edge and a narrow keyline.
     g.save()
     g.translate(600, 330)
+    if (index === 0) g.scale(0.68, 0.68)
     g.transform(1, -0.075, -0.085, 1, 0, 0)
     g.font = 'italic 800 279px "Barlow Condensed",sans-serif'
     g.textAlign = 'center'
@@ -169,7 +180,7 @@ export function teamJacket(tint: T.Color, number: string, index: number, grain: 
     g.fillStyle = milk
     g.fillText(number, 0, 65, 197)
     g.restore()
-    print('C O S T A   R O S S A', 600, 441, 19, 132, gold)
+    print(teams[index], 600, 431, 27, 123, milk)
     g.fillStyle = ink
     g.fillRect(0, 560, 1200, 40)
     seam(0, 565, 1200, 565)
@@ -188,7 +199,7 @@ export function teamJacket(tint: T.Color, number: string, index: number, grain: 
   })
   return new T.MeshPhysicalMaterial({
     map,
-    roughness: 0.91,
+    roughness: index === 0 ? 0.72 : 0.88,
     roughnessMap: grain,
     bumpMap: grain,
     bumpScale: 0.0011,

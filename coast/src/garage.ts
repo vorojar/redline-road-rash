@@ -1,5 +1,7 @@
+import type { RaceView } from './tape'
 import { bikeGear } from './gear-view'
-import { leathers } from './coachwork'
+import { pilots, machines, entry } from './lineup'
+import { leathers, signature } from './coachwork'
 import { pose as samplePose, bend } from './motion'
 import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -10,7 +12,7 @@ import { helmetFinish } from './racewear'
 import { LENGTH } from './layout'
 import { rideHeight } from './contact'
 import { at, grade, heading, elevation } from './road'
-import { clamp, type Bike, type Sprint } from './race'
+import { clamp, type Bike } from './race'
 import { decal, light, shadow, redLight, yellowLight } from './paint'
 
 import { custom, trimCar } from './custom'
@@ -150,6 +152,10 @@ function poseRig(rider: T.Object3D) {
 function outfit(root: T.Object3D, tint: T.Color, team?: { index: number; number: string }) {
   root.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
+    if (team && o.morphTargetInfluences) {
+      o.morphTargetInfluences.fill(0)
+      o.morphTargetInfluences[team.index] = 1
+    }
     o.castShadow = true
     o.receiveShadow = true
     const m = o.material as T.MeshStandardMaterial
@@ -207,10 +213,10 @@ function outfit(root: T.Object3D, tint: T.Color, team?: { index: number; number:
 
 export async function garage(scene: T.Scene, reduced: boolean) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const [person, motor, sedan] = await Promise.all(
-    ['rider', 'ratchet', 'sedan'].map(
+  const [person, sedan, ...motors] = await Promise.all(
+    ['rider', 'sedan', ...machines.map((m) => m.asset)].map(
       async (asset) =>
-        (await loader.loadAsync('./art/' + asset + (asset === 'rider' ? '.glb?v=6' : '.glb?v=5')))
+        (await loader.loadAsync('./art/' + asset + (asset === 'rider' ? '.glb?v=7' : '.glb?v=5')))
           .scene,
     ),
   )
@@ -222,22 +228,56 @@ export async function garage(scene: T.Scene, reduced: boolean) {
   // Soft sky bounce grazing the leather and the alloy on the shaded side.
   const bounceLight = new T.PointLight(0xb5d7ff, 3.2, 4.5, 2)
   scene.add(bounceLight)
-  const riders = ['#f33916', '#26a2c7', '#ffcc4a', '#dee3da'].map((color, i) => {
+  const colours = [...pilots.map((p) => p.tint), 0x4ea75d, 0xa880ff, 0x3353ce, 0xc53270]
+  const numbers = [...pilots.map((p) => p.number), '24', '53', '68', '94']
+  // Prebuild both pools once. Selecting a model trades it with a rival,
+  // keeping unique liveries without allocating textures on each click.
+  const suits = colours.map((color, i) => {
+    const rider = clone(person),
+      index = i % 4,
+      tint = new T.Color(color)
+    const pose = poseRig(rider)
+    outfit(rider, tint, { number: numbers[i], index })
+    leathers(rider, tint, numbers[i], index)
+    const wind = signature(rider, index, tint)
+    return { rider, pose, wind }
+  })
+  const fleet = colours.map((color, i) => {
+    const model = i % 3,
+      bike = motors[model].clone(),
+      tint = new T.Color(color)
+    outfit(bike, tint)
+    const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
+    const lamps = custom(bike, wheels, tint, numbers[i], model)
+    return { bike, wheels, lamps }
+  })
+  const riders = colours.map((color, i) => {
     const root = group(scene),
       body = group(root),
       doll = group(scene)
     const ragShadow = decal(doll, shadow, 1.65, 1.8, 0.85)
     ragShadow.position.y = 0.025
-    const bike = motor.clone(),
-      rider = clone(person)
-    const pose = poseRig(rider)
-    body.add(bike, rider)
     const showGear = bikeGear(body, reduced)
-    const number = ['07', '19', '42', '86'][i]
-    outfit(body, new T.Color(color), { number, index: i })
-    leathers(rider, new T.Color(color), number, i)
-    const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
-    const lamps = custom(body, wheels, new T.Color(color), number)
+    // A single distant silhouette takes the place of the full articulated rig.
+    const distant = group(root)
+    const dark = new T.MeshStandardMaterial({ color: 0x181a22 })
+    for (const z of [-0.8, 0.8]) {
+      const tyre = new T.Mesh(
+        new T.CylinderGeometry(0.34, 0.34, 0.21, 10).rotateZ(Math.PI / 2),
+        dark,
+      )
+      tyre.position.set(0, 0.34, z)
+      distant.add(tyre)
+    }
+    const silhouette = new T.Mesh(
+      new T.CapsuleGeometry(0.265, 0.7, 3, 7),
+      new T.MeshStandardMaterial({ color }),
+    )
+    silhouette.position.set(0, 1.025, 0.17)
+    silhouette.rotation.x = -0.28
+    const tank = new T.Mesh(new T.BoxGeometry(0.5, 0.4, 1.67), dark)
+    tank.position.y = 0.68
+    distant.add(silhouette, tank)
     const beam = decal(root, yellowLight, 3.25, 6.95, 0.17 * spill, true)
     beam.position.set(0, 0.042, -3.72)
     const pool = decal(root, redLight, 0.78, 2.4, 0.62 * spill, true)
@@ -254,7 +294,7 @@ export async function garage(scene: T.Scene, reduced: boolean) {
       nitro.position.set(side * 0.175, 0.6, 1.02)
       return nitro
     })
-    return (b: Bike, r: Sprint) => {
+    return (b: Bike, r: RaceView) => {
       root.visible =
         i === 0 ||
         (r.phase !== 'grid' &&
@@ -264,12 +304,23 @@ export async function garage(scene: T.Scene, reduced: boolean) {
       const fall = b.fall
       doll.visible = root.visible && !!fall
       if (!root.visible) return
+      distant.visible = i > 0 && !fall && Math.abs(b.s - r.you.s) > 50
+      body.visible = !distant.visible
+      if (distant.visible) {
+        root.position.copy(at(b.s, b.x))
+        root.rotation.set(Math.atan(grade(b.s)), -b.course, b.tilt, 'YXZ')
+        return
+      }
+      const { bike, wheels, lamps } = fleet[entry(i, r.you.model)]
+      const { rider, pose, wind } = suits[entry(i, r.you.pilot)]
+      if (bike.parent !== body) body.add(bike)
       if (fall && rider.parent !== doll) doll.add(rider)
       if (!fall && rider.parent !== body) body.add(rider)
       if (fall) {
         doll.position.copy(at(fall.riderS, fall.riderX))
         doll.rotation.set(0, 0, 0)
-        ragShadow.material.opacity = 0.8 * clamp01(1.2 + elevation(fall.riderS) - fall.joints[0].pos.y)
+        ragShadow.material.opacity =
+          0.8 * clamp01(1.2 + elevation(fall.riderS) - fall.joints[0].pos.y)
       }
       const s = fall ? fall.s : b.s + r.coast
       root.position.copy(at(s, fall ? fall.x : b.x))
@@ -334,6 +385,7 @@ export async function garage(scene: T.Scene, reduced: boolean) {
         r.phase === 'finish' ? r.roll : r.clock,
         r.phase === 'finish' && i === 0 && r.place === 1,
       )
+      wind(reduced ? 0 : r.clock, b.v, b.tilt)
       showGear(b, r, sample)
     }
   })
@@ -362,8 +414,15 @@ export async function garage(scene: T.Scene, reduced: boolean) {
       )
     }
   })
-  return (race: Sprint) => {
+  let selected = -1
+  return (race: RaceView) => {
     const p = race.you
+    const key = p.pilot * machines.length + p.model
+    if (selected !== key) {
+      for (const { rider } of suits) rider.removeFromParent()
+      for (const { bike } of fleet) bike.removeFromParent()
+      selected = key
+    }
     bounceLight.position.copy(
       at((p.fall?.s ?? p.s) + race.coast - 1.48, (p.fall?.x ?? p.x) - 1.43, 2.35),
     )

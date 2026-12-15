@@ -7,6 +7,7 @@ import { label, light, yellowLight } from './paint'
 import {
   streets,
   onBridge,
+  covered,
   pennants,
   LENGTH,
   junction,
@@ -37,10 +38,10 @@ function tile(g: T.BufferGeometry, index: number) {
 }
 export async function harbor(scene: T.Scene, low: boolean) {
   const loader = new T.TextureLoader()
-  const [port, garden] = await Promise.all(
-    ['port', 'garden'].map((name) => loader.loadAsync('./art/' + name + '.webp')),
+  const [port, garden, districts] = await Promise.all(
+    ['port', 'garden', 'districts'].map((name) => loader.loadAsync('./art/' + name + '.webp')),
   )
-  for (const map of [port, garden]) {
+  for (const map of [port, garden, districts]) {
     map.colorSpace = T.SRGBColorSpace
     map.anisotropy = low ? 4 : 8
   }
@@ -49,6 +50,12 @@ export async function harbor(scene: T.Scene, low: boolean) {
     emissiveMap: port,
     emissive: 0x754327,
     roughness: 0.86,
+  })
+  const facade = new T.MeshStandardMaterial({
+    map: districts,
+    emissiveMap: districts,
+    emissive: 0x744935,
+    roughness: 0.71,
   })
   const leaves = new T.MeshStandardMaterial({
     map: garden,
@@ -72,7 +79,15 @@ export async function harbor(scene: T.Scene, low: boolean) {
   let prototype: Map<T.Material, T.BufferGeometry[]> | undefined
   const activeModels: ((station: number) => void)[] = []
   type Placement = { s: number; matrix: T.Matrix4 }
-  function place(s: number, x: number, h: number, angle: number, w: number, height: number, d: number) {
+  function place(
+    s: number,
+    x: number,
+    h: number,
+    angle: number,
+    w: number,
+    height: number,
+    d: number,
+  ) {
     const matrix = new T.Matrix4().makeRotationY(angle).scale(new T.Vector3(w, height, d))
     matrix.setPosition(at(s, x, h))
     return { s, matrix }
@@ -92,7 +107,9 @@ export async function harbor(scene: T.Scene, low: boolean) {
     }
     prototype = undefined
     activeModels.push((station) => {
-      const nearby = locations.filter((p) => p.s >= station - 145 && p.s <= station + (low ? 270 : 405))
+      const nearby = locations.filter(
+        (p) => p.s >= station - 145 && p.s <= station + (low ? 270 : 405),
+      )
       for (const model of models) {
         model.count = nearby.length
         model.visible = model.count > 0
@@ -113,7 +130,12 @@ export async function harbor(scene: T.Scene, low: boolean) {
   }
   function bush(p: T.Vector3, i: number, w: number, h: number, yaw: number) {
     for (let n = 0; n < 3; n++)
-      add(tile(new T.PlaneGeometry(w, h), i).translate(0, h * 0.43, 0), leaves, p, yaw + (n * PI) / 3)
+      add(
+        tile(new T.PlaneGeometry(w, h), i).translate(0, h * 0.43, 0),
+        leaves,
+        p,
+        yaw + (n * PI) / 3,
+      )
   }
   // Each facade is built in a local frame facing the street (+Z).
   const signs = ['OSTERIA', 'CAFFÈ', 'GELATO', 'PORTO'].map(
@@ -122,6 +144,62 @@ export async function harbor(scene: T.Scene, low: boolean) {
         map: label(s, '#ffe1a2', ['#742417', '#004848', '#904135', '#162d42'][i], 4),
       }),
   )
+  function districtShop(i: number) {
+    const base = new T.Vector3()
+    const piece = (geo: T.BufferGeometry, mat: T.Material) => add(geo, mat, base, 0)
+    const city = i >= 6 || i === 2
+    const villa = i >= 3 && i < 6
+    const wall = cube(10, 10.26, 7.32, 0, 4.87, -3.66)
+    const uv = wall.attributes.uv
+    for (let n = 0; n < uv.count; n++)
+      uv.setXY(
+        n,
+        ((i % 3) + 0.013 + uv.getX(n) * 0.974) / 3,
+        (2 - Math.floor(i / 3) + 0.012 + uv.getY(n) * 0.976) / 3,
+      )
+    piece(wall, facade)
+    piece(cube(10.22, 0.24, 7.82, 0, 10, -3.65), city ? iron : sand)
+    piece(cube(10, 0.21, 0.29, 0, 0.065, 0.035), stone)
+    if (city) {
+      for (const x of [-4.9, 4.9]) piece(cube(0.24, 10, 0.35, x, 5, 0.04), i === 8 ? sand : iron)
+      for (const y of [3.37, 6.66, 9.82]) {
+        piece(cube(10, 0.14, 0.55, 0, y, 0.18), iron)
+        if (i !== 6) piece(cube(9.4, 0.039, 0.07, 0, y - 0.045, 0.46), lamp)
+      }
+      if (i === 8) {
+        for (const y of [2.76, 2.96, 3.16]) {
+          piece(cube(7.7, 0.12, 1.63, 0, y, 0.79), iron)
+          piece(cube(7.65, 0.043, 0.085, 0, y, 1.62), lamp)
+        }
+      }
+      return
+    }
+    for (const x of [-4.72, 4.72]) {
+      piece(cube(0.11, 9.97, 0.15, x, 5, 0.105), villa ? sand : iron)
+      piece(cube(0.23, 0.41, 0.25, x, 2.63, 0.29), lamp)
+      piece(cube(0.32, 0.1, 0.32, x, 2.86, 0.29), iron)
+    }
+    if (villa) {
+      for (const x of [-3.28, 0, 3.28]) {
+        if (i !== 4)
+          piece(cube(2.48, 0.12, 1.11, x, 3.02, 0.5).rotateX(0.038), i === 3 ? sand : tileRed)
+        for (const y of [4.05, 6.81]) {
+          piece(cube(2.08, 0.15, 0.81, x, y, 0.32), sand)
+          piece(cube(2, 0.063, 0.056, x, y + 0.72, 0.69), iron)
+          for (let j = -4; j <= 4; j++)
+            piece(cube(0.039, 0.72, 0.045, x + j * 0.24, y + 0.36, 0.69), iron)
+          if (y < 6)
+            piece(tile(new T.PlaneGeometry(1.9, 0.94), i % 4).translate(x, y + 0.86, 0.75), leaves)
+        }
+      }
+    } else {
+      piece(cube(10, 0.2, 1.36, 0, 4.01, 0.61), awnings[1])
+      for (const x of [-3.2, -1.6, 0, 1.6, 3.2])
+        piece(cube(0.08, 0.77, 0.084, x, 3.78, 0.57).rotateX(0.11), iron)
+      for (const x of [-4.19, 4.19])
+        piece(new T.TorusGeometry(0.41, 0.106, 7, 26).translate(x, 3.25, 0.18), awnings[0])
+    }
+  }
   function shop(s: number, i: number, side: number, width: number, height: number) {
     const yaw = 0
     const base = new T.Vector3()
@@ -152,7 +230,10 @@ export async function harbor(scene: T.Scene, low: boolean) {
     const unit = (width * 0.82) / 23
     for (let k = -11; k <= 11; k++) {
       const m = k % 2 ? sand : awnings[i]
-      piece(new T.BoxGeometry(unit + 0.002, 0.064, 1.43).rotateX(0.34).translate(k * unit, h, 0.64), m)
+      piece(
+        new T.BoxGeometry(unit + 0.002, 0.064, 1.43).rotateX(0.34).translate(k * unit, h, 0.64),
+        m,
+      )
       piece(cube(unit + 0.002, 0.24, 0.049, k * unit, h - 0.34, 1.31), m)
     }
     const edge = -side * (width * 0.5 - 0.39)
@@ -171,12 +252,24 @@ export async function harbor(scene: T.Scene, low: boolean) {
       piece(cube(0.28, 0.11, 0.34, x, 1.85, 0.23), iron)
     }
   }
-  for (let i = 0; i < 4; i++) {
+  const style = (s: number, id: number) => {
+    if (s < 50) return id
+    if (s < 165) return 4 + (id % 3)
+    if (s < 270) return 7 + (id % 3)
+    if (s < 850) return 4 + [0, 1, 2, 0][id]
+    if (s < 1800) return 7 + (id % 3)
+    if (s < 2800) return 4 + [2, 6, 7, 6][id]
+    if (s < 3300) return 7 + (id % 3)
+    return 4 + [8, 7, 8, 2][id]
+  }
+  for (let i = 0; i < 13; i++) {
     repeat(
-      () => shop(0, i, 1, 10, 10),
+      () => (i < 4 ? shop(0, i, 1, 10, 10) : districtShop(i - 4)),
       shops
-        .filter((shop) => shop[1] === i)
-        .map(([s, , w, h]) => place(s, shopOffset(s), 0.14, -heading(s) - PI / 2, w / 10, h / 10, 1)),
+        .filter(([s, id]) => style(s, id) === i)
+        .map(([s, , w, h]) =>
+          place(s, shopOffset(s), 0.14, -heading(s) - PI / 2, w / 10, h / 10, 1),
+        ),
     )
   }
   // Keep the marina entrance clear of bollards.
@@ -207,7 +300,12 @@ export async function harbor(scene: T.Scene, low: boolean) {
     const p = at(s, x, 0.03),
       yaw = -heading(s)
     const lean = 0.095 * cos(s)
-    add(new T.CylinderGeometry(0.108, 0.235, h, 10).translate(0, h / 2, 0).rotateZ(lean), bark, p, yaw)
+    add(
+      new T.CylinderGeometry(0.108, 0.235, h, 10).translate(0, h / 2, 0).rotateZ(lean),
+      bark,
+      p,
+      yaw,
+    )
     for (let i = 0; i < 18; i++)
       add(
         new T.CylinderGeometry(0.167, 0.124, 0.096, 9)
@@ -242,7 +340,7 @@ export async function harbor(scene: T.Scene, low: boolean) {
     }),
   )
   for (let s = 1; s < LENGTH + 50; s += low ? 3.6 : 2.3) {
-    if (onBridge(s)) continue
+    if (onBridge(s) || covered(s)) continue
     bush(at(s, -6.64, -0.18), s % 9 > 5 ? 3 : 2, 2.7, 1.42 + 0.54 * cos(s), -heading(s))
     if (!inTown(s)) bush(at(s, 6.43, 0.01), s % 8 < 4 ? 3 : 1, 2.69, 2.06, -heading(s))
   }
@@ -283,14 +381,18 @@ export async function harbor(scene: T.Scene, low: boolean) {
         q = pt(x + 0.7)
       add(
         new T.CylinderGeometry(0.017, 0.017, p.distanceTo(q), 4).applyQuaternion(
-          new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), q.clone().sub(p).normalize()),
+          new T.Quaternion().setFromUnitVectors(
+            new T.Vector3(0, 1, 0),
+            q.clone().sub(p).normalize(),
+          ),
         ),
         iron,
         p.clone().lerp(q, 0.5),
         0,
       )
       add(new T.SphereGeometry(0.076, 6, 4), lamp, p, 0)
-      if (s < 250 && j % 4 === 0 && !low) light(scene, yellowLight, 0.72, 0.72, 0.49).position.copy(p)
+      if (s < 250 && j % 4 === 0 && !low)
+        light(scene, yellowLight, 0.72, 0.72, 0.49).position.copy(p)
       triangles.push(
         ...pt(x + 0.08).toArray(),
         ...pt(x + 0.62).toArray(),
@@ -318,12 +420,20 @@ export async function harbor(scene: T.Scene, low: boolean) {
     scene.add(mesh)
   }
   // The sheltered bay sits below the cliff road, at the panorama's sea level.
-  const sails = new T.MeshStandardMaterial({ color: 0xffeed9, side: T.DoubleSide, emissive: 0x61442c })
+  const sails = new T.MeshStandardMaterial({
+    color: 0xffeed9,
+    side: T.DoubleSide,
+    emissive: 0x61442c,
+  })
   const yachts = [
     [-24, -84],
     [-55, -130],
     [5, -194],
     [-18, -221],
+    ...Array.from({ length: 14 }, (_, i) => {
+      const point = at(404 + i * 16, -30 - 11 * (i % 3))
+      return [point.x, point.z]
+    }),
   ].map(([x, z], i) => {
     const yacht = new T.Group()
     yacht.position.set(x, -17.75, z)

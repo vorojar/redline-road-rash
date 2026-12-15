@@ -1,6 +1,6 @@
 import { showGear } from './gear-ui'
 import { gearInfo } from './gear'
-import { junction } from './layout'
+import { sectors, junction } from './layout'
 import { at, heading } from './road'
 import { LENGTH, type Sprint } from './race'
 import { RECOVERY } from './tumble'
@@ -132,7 +132,9 @@ export function gauges(r: Sprint, inputs: Inputs) {
     el('damage').style.opacity = String(Math.max(r.flash, Math.min(1, (0.28 - remain) * 5)))
   }
   el('remount').style.opacity = String(
-    p.fall ? Math.max(0, 1 - (RECOVERY - p.fall.age) * 6) : Math.max(0, 1 - (1.1 - p.invulnerable) * 5),
+    p.fall
+      ? Math.max(0, 1 - (RECOVERY - p.fall.age) * 6)
+      : Math.max(0, 1 - (1.1 - p.invulnerable) * 5),
   )
   const threat = r.threat
   const target = threat ?? r.nearest
@@ -147,7 +149,13 @@ export function gauges(r: Sprint, inputs: Inputs) {
       : strike + (p.gear ? ' ' + gearInfo[p.gear.kind].action : nextKick ? ' Kick' : ' Attack')
   const combat = el('combat')
   combat.hidden = !r.assisted || !racing
-  combat.textContent = `Hits ${r.hits}   ·   KOs ${r.knockouts}`
+  const stage = sectors.filter(([s]) => p.s >= s).at(-1)
+  combat.textContent =
+    stage && p.s - stage[0] < 78 && !threat && !r.nearest
+      ? stage[1].toUpperCase()
+      : r.comboLife > 0 || r.knockouts > 0
+        ? `Hits ${r.hits}   ·   KOs ${r.knockouts}`
+        : ''
   combat.classList.toggle('hot', r.comboLife > 1.12)
   const left = target && target.x < p.x
   fight.classList.toggle('left', r.hazard ? p.steer < 0 : !!left)

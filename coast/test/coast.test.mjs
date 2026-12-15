@@ -61,3 +61,23 @@ test('boost reaches sixth gear on course without changing distance or speed unit
     r.dispose()
   }
 })
+
+test('full grid supports eight simultaneous falls and a clean restart', () => {
+  const r = new Sprint()
+  try {
+    r.start()
+    assert.equal(r.pack.length, 7)
+    assert.equal(r.place, 8)
+    for (const b of [r.you, ...r.pack]) r.crash(b, 1)
+    for (let i = 0; i < 30; i++) {
+      r.field.step()
+      for (const b of [r.you, ...r.pack]) b.fall.advance()
+    }
+    for (const b of [r.you, ...r.pack]) assert.ok(Number.isFinite(b.fall.position.y))
+    r.start()
+    assert.equal(r.pack.filter((b) => b.fall).length, 0)
+    assert.equal(r.pack.length, 7)
+  } finally {
+    r.dispose()
+  }
+})

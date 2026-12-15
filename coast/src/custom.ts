@@ -1,4 +1,4 @@
-import { chassis } from './coachwork'
+import { chassis, roadster } from './coachwork'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { painted, light, redLight } from './paint'
@@ -93,7 +93,9 @@ function tread(wheel: T.Object3D, tint: T.Color, rear: boolean) {
   const circles: T.BufferGeometry[] = [],
     disc: T.BufferGeometry[] = []
   for (const side of [-1, 1]) {
-    circles.push(new T.TorusGeometry(0.231, 0.005, 5, 52).rotateY(PI / 2).translate(0.065 * side, 0, 0))
+    circles.push(
+      new T.TorusGeometry(0.231, 0.005, 5, 52).rotateY(PI / 2).translate(0.065 * side, 0, 0),
+    )
     const hub = side * (rear ? 0.092 : 0.086)
     disc.push(new T.TorusGeometry(0.151, 0.012, 6, 48).rotateY(PI / 2).translate(hub, 0, 0))
     for (let i = 0; i < 8; i++) {
@@ -108,12 +110,18 @@ function tread(wheel: T.Object3D, tint: T.Color, rear: boolean) {
   )
   add(wheel, mergeGeometries(disc), alloy)
 }
-export function custom(body: T.Object3D, wheels: T.Object3D[], tint: T.Color, number: string) {
+export function custom(
+  body: T.Object3D,
+  wheels: T.Object3D[],
+  tint: T.Color,
+  number: string,
+  model: number,
+) {
   wheels[1].scale.x *= 1.41
   wheels[0].scale.x *= 1.02
   wheels.forEach((wheel, i) => tread(wheel, tint, i === 1))
   const brake = new T.MeshBasicMaterial({ color: 0xff1906, toneMapped: false })
-  const bars = chassis(body, tint, brake)
+  const bars = model === 0 ? chassis(body, tint, brake) : roadster(body, model, tint, brake)
   const plate = painted(256, 140, (g) => {
     g.fillStyle = '#10151d'
     g.fillRect(0, 0, 256, 140)
@@ -130,11 +138,13 @@ export function custom(body: T.Object3D, wheels: T.Object3D[], tint: T.Color, nu
   })
   add(
     body,
-    new T.PlaneGeometry(0.194, 0.106).rotateX(-0.27).translate(0, 0.768, 1.187),
+    new T.PlaneGeometry(0.194, 0.106)
+      .rotateX(-0.27)
+      .translate(0, model === 0 ? 0.768 : 0.68, [1.187, 1.061, 1.231][model]),
     new T.MeshStandardMaterial({ map: plate, roughness: 0.43 }),
   )
   const glow = light(body, redLight, 0.63, 0.24, 1)
-  glow.position.set(0, 0.991, 1.182)
+  glow.position.set(0, [0.991, 0.902, 0.792][model], [1.182, 1.048, 1.149][model])
   return (on: boolean, boost: boolean, fork: number) => {
     bars.rotation.y = -fork
     brake.color.setHex(on ? 0xffb676 : 0xff2b06)

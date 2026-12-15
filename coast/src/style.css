@@ -1157,3 +1157,255 @@ footer a {
     margin: 0.38em 0;
   }
 }
+
+/* The garage runs in the race scene. Keep the centre and right clear for orbit. */
+[data-phase='grid'] .brand,
+#studio,
+#inspect,
+.replaying :is(header, footer, main, .shade, #damage) {
+  display: none;
+}
+[data-phase='grid'] nav {
+  margin-left: auto;
+}
+[data-phase='grid'] main {
+  padding-left: var(--mx);
+}
+[data-phase='grid'] #track,
+.replaying #track {
+  pointer-events: auto;
+  cursor: grab;
+}
+[data-phase='grid'] #track:active,
+.replaying #track:active {
+  cursor: grabbing;
+}
+[data-phase='grid'] .shade {
+  background:
+    linear-gradient(90deg, #07080cf2 0%, #080912b3 27%, transparent 59%),
+    linear-gradient(0deg, #060914b0, transparent 21%);
+}
+#intro {
+  width: min(35vw, 64vh);
+  min-width: 230px;
+}
+#intro h1 {
+  display: flex;
+  align-items: center;
+  font-size: min(8.85vw, 16vh);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  transform: skew(-4deg);
+}
+#intro h1 i {
+  display: block;
+  width: 0.146em;
+  height: 0.68em;
+  transform: skew(-15deg);
+  background: #ff351a;
+  box-shadow:
+    0.192em 0 #ff351a,
+    0.384em 0 #ff351a;
+  margin-right: 0.49em;
+  margin-left: 0.087em;
+  margin-top: 0.07em;
+}
+#intro .route {
+  color: #ff6546;
+  text-transform: uppercase;
+  font: italic 800 clamp(11px, min(1.25vw, 2.6vh), 21px)/1.15 var(--type);
+  white-space: nowrap;
+  letter-spacing: 0.12em;
+}
+#intro .route strong,
+#intro .route span {
+  font: inherit;
+  letter-spacing: 0.16em;
+}
+#intro .route em {
+  background: currentColor;
+}
+#choices {
+  margin: 5.2vh 0 0;
+  width: 96%;
+}
+#choices > div {
+  height: clamp(37px, 8.5vh, 84px);
+  display: grid;
+  align-items: center;
+  grid-template-columns: 34% 14% 1fr 14%;
+  border-bottom: 1px solid #fffb;
+}
+#choices span {
+  font-size: clamp(12px, min(1.5vw, 3.3vh), 24px);
+  text-transform: uppercase;
+  font-style: italic;
+  letter-spacing: 0.085em;
+}
+#choices output {
+  text-align: center;
+  font: italic 800 clamp(15px, min(2.1vw, 4.2vh), 32px)/1 var(--type);
+  white-space: nowrap;
+}
+#choices button {
+  height: 100%;
+  font: 300 clamp(25px, 5vh, 48px)/0.8 Arial;
+}
+#choices button:hover {
+  color: #ff5736;
+  background: #ffffff10;
+}
+#intro #start {
+  width: 91%;
+  margin: 6vh 0 0 0.24em;
+  background: linear-gradient(105deg, #de1e0a, #fc361a);
+  color: white;
+  justify-content: flex-start;
+  gap: 1em;
+  padding: 0 1.4em;
+  letter-spacing: 0.14em;
+  font-size: clamp(16px, min(2.35vw, 4.2vh), 38px);
+  height: clamp(40px, 8.7vh, 84px);
+}
+#intro #start:hover {
+  filter: brightness(1.22);
+}
+#intro #start span {
+  transform: none;
+}
+[data-phase='grid'] #inspect {
+  display: block;
+  position: fixed;
+  bottom: 12vh;
+  right: var(--mx);
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-size: clamp(11px, 1vw, 17px);
+  text-shadow: 0 2px 4px black;
+  pointer-events: none;
+}
+#inspect b {
+  color: #ffdfbb;
+}
+#intro #record {
+  margin: 1.5vh 0;
+}
+#intro .touchTip {
+  margin-top: 1.6vh;
+  font-size: clamp(11px, 2.9vh, 18px);
+}
+:is(#hold, #end) .more {
+  flex-wrap: wrap;
+  gap: 1.3em;
+}
+[data-replay] {
+  color: #ffd599;
+}
+button:disabled {
+  opacity: 0.43;
+  cursor: default;
+}
+.replaying #studio {
+  display: block;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  --glass: #080d17e8;
+}
+#console,
+#closeReplay {
+  position: absolute;
+  pointer-events: auto;
+  background: var(--glass);
+  color: white;
+}
+#closeReplay {
+  left: var(--mx);
+  top: var(--my);
+  padding: 0.68em 1.4em;
+}
+#console {
+  bottom: var(--my);
+  width: min(92vw, 930px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.25em 1em;
+  font-size: clamp(12px, 1.55vw, 18px);
+}
+#console > div {
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  padding: 0.32em 0;
+}
+#console > div + div {
+  border-top: 1px solid #fff4;
+}
+#console button {
+  min-height: 2em;
+  white-space: nowrap;
+}
+#console select {
+  color: white;
+  background: #18212c;
+  border: 0;
+  font: inherit;
+  padding: 0.3em;
+}
+#console label,
+#reel {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+#console input {
+  display: block;
+  width: 100%;
+  accent-color: #ff5433;
+  margin: 0;
+  min-height: 22px;
+}
+#markers i {
+  position: absolute;
+  width: 3px;
+  height: 4px;
+  background: #ffab6e;
+  top: -1px;
+  pointer-events: none;
+}
+#savePhoto {
+  background: #f4371d;
+  color: white;
+  padding: 0.3em 1em;
+}
+#play {
+  width: 3em;
+}
+#stamp {
+  min-width: 4em;
+}
+@media (max-height: 490px) {
+  #choices {
+    margin-top: 2vh;
+  }
+  #intro #start {
+    margin-top: 3vh;
+  }
+  #intro h1 {
+    font-size: 13vh;
+  }
+  #console > div {
+    gap: 0.7em;
+  }
+  #console {
+    bottom: 7px;
+  }
+  #intro #record {
+    font-size: 11px;
+  }
+  #hold .more,
+  #end .more {
+    font-size: 13px;
+  }
+}

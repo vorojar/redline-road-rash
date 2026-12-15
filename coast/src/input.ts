@@ -16,6 +16,7 @@ export class Inputs {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Escape' && !e.repeat) pause()
+      if (['INPUT', 'SELECT'].includes((e.target as HTMLElement | null)?.tagName ?? '')) return
       if (e.code === 'Enter' && !e.repeat) {
         if (e.target instanceof HTMLButtonElement) return
         action()

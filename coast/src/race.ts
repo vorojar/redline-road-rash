@@ -1,3 +1,4 @@
+import { entry } from './lineup.ts'
 import { HangingChain } from './gear-motion.ts'
 import { GearRace, freshGear, gearInfo, type Gear, type GearCue, type Kind } from './gear.ts'
 import { pace, boostSpeed } from './powertrain.ts'
@@ -14,7 +15,8 @@ import { LENGTH } from './layout.ts'
 export { LENGTH }
 export type Phase = 'grid' | 'count' | 'run' | 'pause' | 'finish'
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
-export const damp = (a: number, b: number, k: number, h: number) => a + (b - a) * (1 - Math.exp(-k * h))
+export const damp = (a: number, b: number, k: number, h: number) =>
+  a + (b - a) * (1 - Math.exp(-k * h))
 export const control = () => ({
   gas: false,
   brake: false,
@@ -48,6 +50,8 @@ export { STEP }
 const bike = (s: number, x: number, kind?: Kind) => ({
   gear: kind ? freshGear(kind) : null,
   acquired: -10,
+  pilot: 0,
+  model: 0,
   chain: null as HangingChain | null,
   gripSide: 1,
   passLeft: 0,
@@ -125,6 +129,13 @@ export class Sprint {
   constructor(assisted = true, distance = LENGTH) {
     this.distance = distance
     this.gear = new GearRace(distance)
+    if (distance > 200)
+      this.pack.push(
+        bike(9.8, 0.25, 'iron'),
+        bike(13, -2.32, 'chain'),
+        bike(16.5, 2.75, 'wood'),
+        bike(21, -0.85, 'wood'),
+      )
     this.assisted = assisted
   }
   combo = 0
@@ -133,6 +144,13 @@ export class Sprint {
   #field?: Circuit
   get field() {
     return (this.#field ??= new Circuit(this.distance))
+  }
+  dress(pilot: number, model: number) {
+    const riders = [this.you, ...this.pack]
+    for (const [i, b] of riders.entries()) {
+      b.pilot = entry(i, pilot) % 4
+      b.model = entry(i, model) % 3
+    }
   }
   dispose() {
     this.#field?.dispose()
@@ -180,7 +198,8 @@ export class Sprint {
   get place() {
     const p = this.you
     return (
-      1 + this.pack.filter((b) => (Number.isFinite(p.finish) ? b.finish < p.finish : b.s > p.s)).length
+      1 +
+      this.pack.filter((b) => (Number.isFinite(p.finish) ? b.finish < p.finish : b.s > p.s)).length
     )
   }
   get nearest() {
@@ -221,7 +240,9 @@ export class Sprint {
   }
   start() {
     this.dispose()
+    const { pilot, model } = this.you
     Object.assign(this, new Sprint(this.assisted, this.distance))
+    if (this.distance > 200) this.dress(pilot, model)
     this.phase = 'count'
     this.count = 2.25
     this.events.push('beep')
@@ -367,8 +388,16 @@ export class Sprint {
       if (best >= 0.05) break
     }
     station = selected
-    const { home, gear, acquired } = b
-    Object.assign(b, bike(station, clear), { home, gear, acquired, v: 7.5, invulnerable: 1.1 })
+    const { home, gear, acquired, pilot, model } = b
+    Object.assign(b, bike(station, clear), {
+      home,
+      gear,
+      acquired,
+      pilot,
+      model,
+      v: 7.5,
+      invulnerable: 1.1,
+    })
     if (b === this.you) {
       this.brakeWarning = false
       this.events.push('wake')
@@ -402,22 +431,37 @@ export class Sprint {
       old = b.s
     const radius = Math.abs(curvature(b.s + b.v * 0.41))
     const express = b.s > 191
-    const limit = express
-      ? pace(b.s, b.v, b.rush > 0) + [0.6, 1.2, -0.4][i]
-      : Math.min([32, 33, 31][i], Math.sqrt([9.3, 10.2, 9.8][i] / Math.max(radius, 0.0001)))
+    const group = i % 3
+    // Rotate the lead, both flanks and the chasers. Change target speeds
+    // through the normal acceleration model, never teleport back to the rider.
+    const duel = this.assisted && p.s > 200 && p.s < this.distance - 180
+    const slot = (i + Math.floor(this.time / 7)) % 7
+    const offset = [0.3, -0.4, 7, -9, 17, 31, -23][slot]
     const gap = p.s - b.s
-    const pursuit =
-      this.assisted && p.s > 200 && p.s < this.distance - 160 ? clamp((gap - 2) * 0.41, -6, 10) : 0
+    const drafting = duel && gap > 8 && b.v > 36 && p.v > 40
+    const limit = express
+      ? pace(b.s, b.v, b.rush > 0 || drafting) + [0.6, 1.2, -0.4, 0.2, -0.8, 0.85, -0.35][i]
+      : Math.min([32, 33, 31][group], Math.sqrt([9.3, 10.2, 9.8][group] / Math.max(radius, 0.0001)))
+    const regroup =
+      gap < -30 &&
+      p.v > 10 &&
+      i >= 3 &&
+      !p.fall &&
+      this.pack.every((o) => o.fall || Math.abs(o.s - p.s) > 12)
+    const pursuit = duel ? clamp((gap + offset) * 0.66, regroup ? -19 : -7, 10) : 0
     const accel = clamp(
       (limit + pursuit - b.v) * 3.1,
       express ? -22 : -15,
-      express ? 15 : [9.8, 9.6, 9.2][i],
+      express ? (drafting ? 21 : 15) : [9.8, 9.6, 9.2][group],
     )
     b.braking = accel < -2
     b.v = clamp(b.v + accel * dt, 0, express ? boostSpeed : 35)
 
     let lane = b.home + Math.sin(this.time * 1.7 + i) * 0.4 + curvature(b.s + 9) * 23
-    if (!p.fall && Math.abs(b.s - p.s) < 3.4 && b.hit <= 0 && b.cool <= 0.65) {
+    if (duel && slot < 2 && Math.abs(gap) < 13 && !p.fall && !b.hit) {
+      const flank = Math.abs(gap) < 3.2 ? Math.sign(b.x - p.x) || 1 : slot === 0 ? -1 : 1
+      lane = p.x + flank * (b.cool > 0.6 ? 1.9 : 1.08)
+    } else if (!p.fall && Math.abs(b.s - p.s) < 3.4 && b.hit <= 0 && b.cool <= 0.65) {
       const side = b.x > p.x ? 1 : -1
       const moveIn = i === 0 || this.time > 2
       if (moveIn) lane = p.x + side * (this.assisted ? 1.04 : 1.22)
@@ -460,7 +504,8 @@ export class Sprint {
     )
   }
   private fight(b: Bike, target: Bike) {
-    if (b.swing < (b === this.you ? 0.18 : contact) || b.landed || !inPlay(target) || !inPlay(b)) return
+    if (b.swing < (b === this.you ? 0.18 : contact) || b.landed || !inPlay(target) || !inPlay(b))
+      return
     const dir = Math.sign(target.x - b.x)
     if (dir !== b.side || !between(b, target, 1.78, 1.78)) return
     const hit = strikeContact(b, target, this.clock)
@@ -609,7 +654,9 @@ export class Sprint {
     for (const car of this.cars) {
       if (p.s - car.s > 50 && p.s + 190 < this.distance && this.time > 0 && this.distance > 200) {
         const ahead = Math.max(
-          ...this.cars.filter((o) => o !== car && Math.sign(o.v) === Math.sign(car.v)).map((o) => o.s),
+          ...this.cars
+            .filter((o) => o !== car && Math.sign(o.v) === Math.sign(car.v))
+            .map((o) => o.s),
           p.s,
         )
         this.field.recycleCar(car, Math.max(p.s + 210, ahead + 114))
@@ -625,7 +672,8 @@ export class Sprint {
         continue
       }
       b.shove *= Math.exp(-4 * dt)
-      if (this.assisted && b === p && p.s > 200 && !b.hit) b.balance = Math.min(100, b.balance + dt * 6)
+      if (this.assisted && b === p && p.s > 200 && !b.hit)
+        b.balance = Math.min(100, b.balance + dt * 6)
       b.rush = approach(b.rush, dt)
       b.cool = approach(b.cool, dt)
       b.hit = approach(b.hit, dt)
@@ -633,7 +681,9 @@ export class Sprint {
       b.invulnerable = approach(b.invulnerable, dt)
       b.counter = approach(b.counter, dt)
       b.guardLock = approach(b.guardLock, dt)
-      const defend = i === 0 ? c.guard : i === 2 && p.swing > 0.24 && between(p, b) && b.cool < 0.01
+      const anticipates = i === 2 || (i === 5 && b.balance < 70) || (i === 7 && this.comboLife > 0)
+      const defend =
+        i === 0 ? c.guard : anticipates && p.swing > 0.24 && between(p, b) && b.cool < 0.01
       const guard = defend && b.guardLock <= 0 && b.swing === 0 && b.hit === 0 && b.stun <= 0
       if (guard) {
         const attacker = b === p ? (this.threat ?? this.nearest) : p
@@ -708,8 +758,8 @@ export class Sprint {
           b.hit <= 0 &&
           !b.guard
         ) {
-          beginMove(b, -side, windup, i === 2 && b.s > 200)
-          b.cool = 2.35 + i * 0.42
+          beginMove(b, -side, windup, (i === 2 || i === 5) && b.s > 200)
+          b.cool = 2.35 + (i % 3) * 0.42 + (i === 6 ? -0.45 : 0)
         }
         if (b === this.swingTarget) this.fight(p, b)
         this.fight(b, p)
@@ -722,10 +772,23 @@ export class Sprint {
         b.swing = approach(b.swing, dt)
         b.passLeft = approach(b.passLeft, dt)
       }
-      if (!b.fall) animate(b, dt)
+      if (!b.fall) {
+        const partner = b === p ? this.nearest : p
+        const glance =
+          partner && !partner.fall && between(b, partner, 3.4, 2.9)
+            ? Math.sign(partner.x - b.x) * (partner.s < b.s ? 0.65 : 0.41)
+            : 0
+        b.posture.glance = damp(b.posture.glance, glance, 7, dt)
+        animate(b, dt)
+      }
       if (!b.fall && heldGear(b)?.kind === 'chain') {
         b.chain ??= new HangingChain()
-        b.chain.update(b, this.clock, dt, b.swing > 0 ? (b === p ? this.swingTarget : p) : undefined)
+        b.chain.update(
+          b,
+          this.clock,
+          dt,
+          b.swing > 0 ? (b === p ? this.swingTarget : p) : undefined,
+        )
         if (
           b === p &&
           b.chain.rattle(this.clock, dt) &&

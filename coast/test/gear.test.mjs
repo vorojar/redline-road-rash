@@ -17,7 +17,7 @@ test('all three types appear from the harbor to the last straight', () => {
   }
   assert.deepEqual(
     r.pack.map((b) => b.gear.kind),
-    kinds,
+    [...kinds, 'iron', 'chain', 'wood', 'wood'],
   )
 })
 
@@ -143,7 +143,7 @@ test('KO transfer, crash, pause and restart do not carry over inventory or effec
     assert.equal(r.you.gear, null)
     assert.deepEqual(
       r.pack.map((b) => b.gear.kind),
-      kinds,
+      [...kinds, 'iron', 'chain', 'wood', 'wood'],
     )
   } finally {
     r.dispose()
@@ -276,7 +276,8 @@ test('release preserves chain motion and constraints through the first bounce', 
 
 for (const kind of kinds) {
   test(
-    kind + ' uses one attack input, changes hands continuously and reports one contact on either side',
+    kind +
+      ' uses one attack input, changes hands continuously and reports one contact on either side',
     () => {
       for (const side of [-1, 1]) {
         const r = new Sprint()

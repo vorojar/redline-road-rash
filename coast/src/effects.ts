@@ -1,8 +1,8 @@
+import type { RaceView } from './tape'
 import { gearInfo } from './gear'
 import * as T from 'three/webgpu'
 import { at, heading } from './road'
 import { light, yellowLight } from './paint'
-import type { Sprint } from './race'
 
 /** World-space impact streaks stay at the collision, so the camera rides through them. */
 export function impacts(scene: T.Scene) {
@@ -35,7 +35,7 @@ export function impacts(scene: T.Scene) {
   const echo = new T.Mesh(new T.RingGeometry(0.9, 1, 32), halo.material)
   streaks.add(halo, echo)
   const glow = light(streaks, yellowLight, 0.47, 0.47, 1)
-  return (race: Sprint) => {
+  return (race: RaceView) => {
     const b = race.burst,
       age = race.clock - b.at
     streaks.visible = age < 0.216 && race.phase !== 'finish'
@@ -159,7 +159,7 @@ export function trails(scene: T.Scene, low: boolean) {
     b.v.applyAxisAngle(up, -direction)
   }
   const up = new T.Vector3(0, 1, 0)
-  return (r: Sprint) => {
+  return (r: RaceView) => {
     const t = r.clock
     lines.visible = r.phase === 'run' || r.phase === 'pause'
     if (!lines.visible || t < last) {
@@ -245,7 +245,7 @@ export function skidMarks(scene: T.Scene) {
   let index = 0,
     last = -1
   let prior: T.Vector3[] = []
-  return (r: Sprint) => {
+  return (r: RaceView) => {
     if (r.clock === last) return
     if (r.clock < last || r.phase === 'grid' || r.phase === 'count') {
       prior = []

@@ -20,13 +20,19 @@
         <symbol id="audio" viewBox="0 0 24 24">
           <path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8M19 5q7 7 0 14" />
         </symbol>
-        <symbol id="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 9l6 6m0-6-6 6" /></symbol>
-        <symbol id="max" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></symbol>
+        <symbol id="off" viewBox="0 0 24 24">
+          <path d="M3 9v6h4l5 4V5L7 9zM16 9l6 6m0-6-6 6" />
+        </symbol>
+        <symbol id="max" viewBox="0 0 24 24">
+          <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" />
+        </symbol>
         <symbol id="halt" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></symbol>
         <symbol id="step" viewBox="0 0 24 24">
           <path d="m4 4 7 8-7 8m9-16 7 8-7 8" stroke-width="3" />
         </symbol>
-        <symbol id="arrow" viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8" stroke-width="3" /></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24">
+          <path d="M15.5 4 7 12l8.5 8" stroke-width="3" />
+        </symbol>
         <symbol id="zap" viewBox="0 0 24 24">
           <path d="M14 2 4 14h7l-1 8 10-12h-7z" fill="currentColor" />
         </symbol>
@@ -40,7 +46,11 @@
           />
         </symbol>
         <symbol id="wood" viewBox="0 0 32 32">
-          <path d="M4 26 16 11 24 4q3-2 5 1t-1 5l-8 8-13 11z" fill="currentColor" stroke-width="1.5" />
+          <path
+            d="M4 26 16 11 24 4q3-2 5 1t-1 5l-8 8-13 11z"
+            fill="currentColor"
+            stroke-width="1.5"
+          />
           <path d="m10 20 3 3m0-7 4 4m3-13 6 6" stroke="#372116" />
         </symbol>
         <symbol id="iron" viewBox="0 0 32 32">
@@ -79,15 +89,40 @@
         <div class="loader"></div>
       </div>
       <section id="intro">
-        <div class="eyebrow"><i></i>COSTA ROSSA &nbsp; / &nbsp; 01</div>
-        <h1>REDLINE</h1>
-        <div class="route"><strong>Sunset Cape</strong><em></em><span data-length></span>Manual</div>
+        <h1><i></i>REDLINE</h1>
+        <div class="route">
+          <strong>Sunset Cape</strong><em></em><span data-length></span>Manual
+        </div>
+        <div id="choices">
+          <div id="pilot">
+            <span>Rider</span><button aria-label="Previous rider">‹</button><output></output
+            ><button aria-label="Next rider">›</button>
+          </div>
+          <div id="model">
+            <span>Bike</span><button aria-label="Previous bike">‹</button><output></output
+            ><button aria-label="Next bike">›</button>
+          </div>
+          <div id="weather">
+            <span>Conditions</span><button aria-label="Previous conditions">‹</button
+            ><output></output><button aria-label="Next conditions">›</button>
+          </div>
+        </div>
         <button class="cta" id="start">
-          <span>Start Race</span><svg><use href="#step" /></svg>
+          <svg viewBox="0 0 28 24" fill="currentColor" stroke="none">
+            <path
+              fill="currentColor"
+              stroke="none"
+              d="M4 2h22v15H6v5H4z M6 3v4h5V3z M16 3v4h5V3z M11 7v4h5V7z M21 7v4h4V7z M6 11v4h5v-4z M16 11v4h5v-4z"
+              fill-rule="evenodd"
+            /></svg
+          ><span>Start Race</span>
         </button>
-        <div class="touchTip">Hold GAS to accelerate · Brake before turns · Hold Brake to reverse</div>
+        <div class="touchTip">
+          Hold GAS to accelerate · Brake before turns · Hold Brake to reverse
+        </div>
         <p id="record"></p>
       </section>
+      <div id="inspect"><b id="spec"></b> &nbsp; / &nbsp; Drag to rotate</div>
       <section id="hold">
         <div class="eyebrow"><i></i>SUNSET CAPE</div>
         <h2>Race Paused</h2>
@@ -95,7 +130,8 @@
           <span>Resume</span><svg><use href="#step" /></svg>
         </button>
         <div class="more">
-          <button id="restart">Restart Race</button><button data-back>Main Menu</button>
+          <button id="restart">Restart Race</button
+          ><button data-replay disabled>Replay &amp; Photo</button><button data-back>Garage</button>
         </div>
       </section>
       <section id="end">
@@ -113,7 +149,9 @@
         <button class="cta" id="again">
           <span>Race Again</span><svg><use href="#step" /></svg>
         </button>
-        <div class="more"><button data-back>Main Menu</button></div>
+        <div class="more">
+          <button data-replay disabled>Replay &amp; Photo</button><button data-back>Garage</button>
+        </div>
       </section>
     </main>
     <footer>
@@ -128,8 +166,8 @@
       <div id="keys">
         <span><kbd>W</kbd>Throttle</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span
         ><span><kbd>S</kbd>Brake / Reverse</span><span><kbd>SPACE</kbd>Attack</span
-        ><span><kbd>K</kbd>Block</span><span><kbd>SHIFT</kbd>Boost</span><span><kbd>X</kbd>Drift</span
-        ><span><kbd>R</kbd>Reset</span>
+        ><span><kbd>K</kbd>Block</span><span><kbd>SHIFT</kbd>Boost</span
+        ><span><kbd>X</kbd>Drift</span><span><kbd>R</kbd>Reset</span>
       </div>
       <span id="padKeys"
         >RT Throttle · LS Steer · LT Brake / Reverse · X Drift · Y Reset · A Attack · LB Block · RB
@@ -151,7 +189,7 @@
       <p>Time a perfect block to swap gear with a rival. Crash and you drop yours.</p>
     </dialog>
     <div id="hud">
-      <div class="rank"><b id="pos">4</b> / 4</div>
+      <div class="rank"><b id="pos">8</b> / 8</div>
       <div class="distance">
         <time id="time">0.000</time>
         <div class="rail"><i id="routeFill"></i></div>
@@ -210,6 +248,31 @@
         </button>
       </div>
       <button data-input="reset">Reset</button>
+    </div>
+    <div id="studio" role="region" aria-label="Replay and photo">
+      <button id="closeReplay">‹ &nbsp; Back</button>
+      <div id="console">
+        <div>
+          <button id="play">Play</button>
+          <select id="rate" aria-label="Playback speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1">1×</option>
+          </select>
+          <div id="reel">
+            <div id="markers"></div>
+            <input aria-label="Timeline" id="timeline" type="range" step="0.001" />
+          </div>
+          <output id="stamp"></output><button id="lastClash">Last clash</button>
+        </div>
+        <div>
+          <label>Distance<input id="zoom" type="range" min="1.5" max="10" step="0.05" /></label>
+          <label>Height<input id="lift" type="range" min="-0.7" max="4" step="0.05" /></label>
+          <label>Lens<input id="fov" type="range" min="19" max="85" step="1" /></label>
+          <label>Roll<input id="roll" type="range" min="-0.6" max="0.6" step="0.01" /></label>
+          <button id="resetShot">Reset</button><button id="savePhoto">Save PNG</button>
+        </div>
+      </div>
     </div>
     <div id="rotate">Rotate your device to landscape</div>
     <div id="stats" hidden></div>

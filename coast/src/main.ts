@@ -1,3 +1,4 @@
+import { Studio, showroom, selectors } from './studio'
 import { setupGuide } from './gear-ui'
 import { roadGear } from './gear-view'
 import * as T from 'three/webgpu'
@@ -26,7 +27,8 @@ const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
 const assisted = !params.has('manual')
 document.body.classList.toggle('assisted', assisted)
 if (assisted) {
-  document.querySelector('.touchTip')!.textContent = 'Hold GAS to accelerate · Tap the fist to attack'
+  document.querySelector('.touchTip')!.textContent =
+    'Hold GAS to accelerate · Tap the fist to attack'
   $('padKeys').textContent =
     'RT Throttle · A Attack · LB Block · LS Change lanes · RB Boost · LT Brake · Start to pause'
   document.querySelector('.route')!.lastChild!.textContent = 'Assisted'
@@ -35,6 +37,12 @@ const guide = setupGuide()
 const audio = new Sound()
 let race = new Sprint(assisted),
   peak = 0
+const studio = new Studio()
+function fit() {
+  race.dress(showroom.pilot, showroom.model)
+}
+selectors(fit)
+fit()
 let ready = false
 const recordKey = assisted ? 'redline.coast3600.auto.v2' : 'redline.coast3600.manual.v2'
 let record = Infinity
@@ -48,6 +56,7 @@ if (!practice)
 function start() {
   if (guide.open || !ready || innerHeight > innerWidth) return
   audio.unlock()
+  studio.clear()
   race.start()
   peak = 0
   inputs.clear()
@@ -59,6 +68,11 @@ function suspend() {
   audio.update(race, false)
 }
 function pause() {
+  if (studio.open) {
+    studio.close()
+    inputs.clear()
+    return
+  }
   if (guide.open) return
   if (race.phase === 'pause' && innerWidth >= innerHeight) {
     race.resume()
@@ -67,6 +81,10 @@ function pause() {
   } else suspend()
 }
 function action() {
+  if (studio.open) {
+    pause()
+    return
+  }
   if (['grid', 'finish'].includes(race.phase)) start()
   else pause()
 }
@@ -77,6 +95,8 @@ document.querySelectorAll('[data-back]').forEach((el) =>
   el.addEventListener('click', () => {
     race.dispose()
     race = new Sprint(assisted)
+    studio.clear()
+    fit()
     inputs.clear()
   }),
 )
@@ -106,6 +126,8 @@ function ui() {
   if (document.body.dataset.phase !== r.phase) {
     document.body.dataset.phase = r.phase
     delete document.body.dataset.cup
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-replay]'))
+      btn.disabled = studio.tape.frames.length < 2
     if (r.phase === 'grid')
       text('record', Number.isFinite(record) ? 'Personal best  ' + record.toFixed(3) + ' s' : '')
     if (r.phase === 'finish') {
@@ -139,7 +161,11 @@ function ui() {
   $('routeFill').style.transform = 'scaleX(' + clamp(p.s / LENGTH, 0, 1) + ')'
   text(
     'cue',
-    r.phase === 'count' ? String(Math.ceil(r.count / 0.75)) : r.time > 0 && r.time < 0.54 ? 'GO!' : '',
+    r.phase === 'count'
+      ? String(Math.ceil(r.count / 0.75))
+      : r.time > 0 && r.time < 0.54
+        ? 'GO!'
+        : '',
   )
   text(
     'toast',
@@ -236,6 +262,21 @@ async function init() {
     fightFocus = 0
   const ceremonies = new Map<Cup, ReturnType<typeof podium>>()
   function draw(h: number) {
+    if (studio.open) {
+      const v = studio.read(h)
+      actors(v)
+      pickups(v)
+      sparks(v)
+      spray(v)
+      tracks(v)
+      gulls(v.clock)
+      studio.frame(v, camera)
+      flow.value = 0
+      world(v.you.fall?.s ?? v.you.s, camera, v.clock, showroom.weather, v.time)
+      pipeline.render()
+      studio.exportFrame()
+      return
+    }
     if (race.phase === 'finish') {
       const { cup } = resultFor(race.place)
       if (cup) {
@@ -259,22 +300,31 @@ async function init() {
     if (paused) h = 0
     boost = damp(boost, race.boosting ? 1 : 0, 8, h)
     if (p.invulnerable > 1.04 || race.time === 0) viewYaw = heading(s)
-    else viewYaw = wrap(viewYaw + wrap(p.course + p.slip * 0.24 - viewYaw) * (1 - Math.exp(-10 * h)))
+    else
+      viewYaw = wrap(viewYaw + wrap(p.course + p.slip * 0.24 - viewYaw) * (1 - Math.exp(-10 * h)))
     const count = race.phase === 'count' || (paused && race.previous === 'count')
     const glide = pre ? 1 : count && !reduced ? Math.pow(race.count / 2.25, 2) : 0
     const orbit = reduced ? 0 : 0.23 * Math.sin(t * 0.33)
     const side = (race.phase === 'finish' && x < 3.5) || x < -3.3 ? 1 : -1
+    const yaw = (race.phase === 'finish' ? side * 0.64 : 0.68) + orbit * 0.28 + showroom.yaw
+    const radius = (3.41 + Math.max(0, 1.68 - camera.aspect) * 1.7) * Math.cos(showroom.tilt)
+    const gridEye = () =>
+      at(
+        s - radius * Math.cos(yaw),
+        x + radius * Math.sin(yaw),
+        1.04 + 3.4 * Math.sin(showroom.tilt),
+      )
     if (pre) {
       fightFocus = 0
-      eye.copy(at(s - 3.09, x + side * 1.31 + orbit, 0.88))
+      eye.copy(gridEye())
       target.copy(at(s + 0.03, x, 0.865))
-      camera.fov = 42
+      camera.fov = 40
       viewYaw = heading(s)
     } else {
       const speed = Math.abs(p.v)
       const duel = !reduced && race.nearest && Math.abs(p.steer) < 0.35 ? 1 : 0
       fightFocus = damp(fightFocus, duel, 5, h)
-      const distance = 4.34 + speed * 0.014 + boost * 0.23 - fightFocus * 0.47
+      const distance = 4.73 + speed * 0.013 + boost * 0.21 - fightFocus * 0.29
       const slope = grade(s) * Math.cos(p.yaw)
       const focus = at(s, x, 0.97)
       eye
@@ -289,15 +339,22 @@ async function init() {
       target
         .copy(focus)
         .add(new T.Vector3(Math.sin(p.course) * 7, -0.22 + 7 * slope, -Math.cos(p.course) * 7))
+      const rival = race.nearest
+      if (rival && fightFocus > 0 && !p.fall) {
+        const shift = (rival.x - p.x) * fightFocus * 0.29
+        const sight = new T.Vector3(Math.cos(viewYaw), 0, Math.sin(viewYaw))
+        target.addScaledVector(sight, shift * 1.52)
+        eye.addScaledVector(sight, shift * 0.61)
+      }
       if (glide > 0) {
-        eye.lerp(at(s - 3.09, x + side * 1.31 + orbit, 0.88), glide)
+        eye.lerp(gridEye(), glide)
         target.lerp(at(s + 0.03, x, 0.865), glide)
       }
       if (!reduced) {
         eye.y += race.shake * 0.074 * Math.sin(t * 112) + speed * 0.00018 * Math.sin(3 * s)
         eye.x += race.shake * 0.079 * Math.cos(t * 87)
       }
-      camera.fov = 51 + (reduced ? 0 : speed * 0.226 + boost * 3.5) - glide * 9
+      camera.fov = 51 + (reduced ? 0 : speed * 0.226 + boost * 3.5) - glide * 11
       if (p.fall) {
         const f = p.fall,
           pelvis = f.joints[0].pos
@@ -348,11 +405,12 @@ async function init() {
       camera.rotateZ(0.015 * pulse)
       camera.fov -= Math.abs(pulse) * 3.35
     }
-    camera.filmOffset = -35 * 0.18 * 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * glide
+    camera.filmOffset =
+      -35 * 0.18 * 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * glide
     if (!pre && !reduced && !p.fall) camera.rotateZ(p.tilt * 0.095)
     camera.updateProjectionMatrix()
     flow.value = reduced || pre ? 0 : clamp((p.v - 8) * 0.00075, 0, 0.04) + boost * 0.015
-    world(p.fall?.s ?? s, camera, t)
+    world(p.fall?.s ?? s, camera, t, showroom.weather, race.time)
     pipeline.render()
   }
   // Warm up every rider and vehicle while the loading screen is still opaque.
@@ -361,6 +419,7 @@ async function init() {
   draw(0)
   race.dispose()
   race = new Sprint(assisted)
+  fit()
   draw(0)
   ready = true
   ui()
@@ -373,9 +432,11 @@ async function init() {
     document.body.classList.toggle('gamepad', inputs.gamepad && !inputs.touch)
     const freeze = race.phase === 'run' ? Math.min(h, race.hitStop) : 0
     race.hitStop -= freeze
-    lag += h - freeze
+    if (!studio.open) lag += h - freeze
     while (lag >= STEP) {
+      const recording = race.phase === 'run'
       race.tick(STEP, c)
+      if (recording) studio.tape.record(race)
       lag -= STEP
       peak = Math.max(peak, race.you.v)
       if (race.hitStop > 0 && race.phase === 'run') {

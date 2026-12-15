@@ -68,7 +68,7 @@ export class Sound {
           this.clips.set(key, clip)
           if (key === 'phantom_start' && this.running) this.oneShot(key, 0.48, 1)
           if (key === 'phantom_low') {
-            for (let i = 0; i < 3; i++) {
+            for (let i = 0; i < 7; i++) {
               const src = audio.createBufferSource(),
                 gain = audio.createGain(),
                 pan = audio.createStereoPanner()
@@ -80,7 +80,9 @@ export class Sound {
               this.others.push({ src, gain, pan })
             }
           }
-          if (['phantom_idle', 'phantom_low', 'phantom_coast', 'phantom_high', 'wind'].includes(key)) {
+          if (
+            ['phantom_idle', 'phantom_low', 'phantom_coast', 'phantom_high', 'wind'].includes(key)
+          ) {
             const src = audio.createBufferSource(),
               volume = audio.createGain()
             volume.gain.value = 0
@@ -221,9 +223,16 @@ export class Sound {
     const speed = Math.abs(r.you.v)
     if (this.skid) {
       const { band, gain } = this.skid
-      const slip = Math.min(1, r.you.slide * 0.42 + Math.abs(r.you.slip) + (r.you.braking ? 0.22 : 0))
+      const slip = Math.min(
+        1,
+        r.you.slide * 0.42 + Math.abs(r.you.slip) + (r.you.braking ? 0.22 : 0),
+      )
       band.frequency.setTargetAtTime(550 + speed * 28 + r.you.slide * 380, a.currentTime, 0.04)
-      gain.gain.setTargetAtTime(active ? slip * Math.min(0.97, speed / 19) : 0, a.currentTime, 0.055)
+      gain.gain.setTargetAtTime(
+        active ? slip * Math.min(0.97, speed / 19) : 0,
+        a.currentTime,
+        0.055,
+      )
     }
     const gear = r.you.posture.gear,
       rpm = revs(speed, gear),
@@ -256,7 +265,7 @@ export class Sound {
       const dz = b.s - r.you.s,
         dx = b.x - r.you.x
       const approach = (r.you.v - b.v) * Math.sign(dz)
-      const pitch = 0.83 + i * 0.06 + revs(Math.abs(b.v), b.posture.gear) * 0.62
+      const pitch = 0.83 + (i % 4) * 0.06 + revs(Math.abs(b.v), b.posture.gear) * 0.62
       src.playbackRate.setTargetAtTime(
         pitch * (1 + Math.max(-0.17, Math.min(0.17, approach / 225))),
         now,

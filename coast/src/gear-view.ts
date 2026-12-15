@@ -1,10 +1,11 @@
+import type { RaceView } from './tape'
 import { links, type HangingChain } from './gear-motion'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gearInfo, kinds, type Kind, type Pickup } from './gear'
 import { at, grade, heading } from './road'
 import { painted, softSpot, light, decal, shadow } from './paint'
-import type { Bike, Sprint } from './race'
+import type { Bike } from './race'
 import { heldGear, propScale, gripOffset, markerDistance, type pose } from './motion'
 
 const { PI, sin, cos } = Math
@@ -96,7 +97,9 @@ function model(kind: Kind) {
   if (!timber) shaft.computeVertexNormals()
   add(
     shaft,
-    timber ? new T.MeshStandardMaterial({ map: wood, roughness: 0.68, emissive: '#4b1d08' }) : alloy,
+    timber
+      ? new T.MeshStandardMaterial({ map: wood, roughness: 0.68, emissive: '#4b1d08' })
+      : alloy,
   )
   const bands: T.BufferGeometry[] = []
   for (const y of [-0.41, -0.355, -0.3, -0.245])
@@ -186,25 +189,27 @@ function beacon(scene: T.Scene, kind: Kind) {
       point.material.opacity = 0.36
       return
     }
-    point.material.opacity = 0.77
+    point.material.opacity = 0.33
     root.position.copy(at(s, x))
     root.rotation.set(Math.atan(grade(s)), -heading(s), 0, 'YXZ')
     const phase = reduce ? 0 : time * 3.5 + item.s * 0.1
-    disk.position.y = 0.98 + 0.085 * sin(phase)
-    disk.scale.setScalar(1)
+    disk.position.y = 0.62 + 0.044 * sin(phase)
+    disk.scale.setScalar(0.63)
     disk.rotation.z = 0
     shape.rotation.set(0, sin(phase * 0.73) * 0.83, -0.68 + 0.09 * sin(phase), 'ZYX')
     point.position.y = disk.position.y
     point.position.z = -0.2
-    base.material.opacity = 0.7 + 0.26 * cos(phase)
+    base.material.opacity = 0.36 + 0.12 * cos(phase)
     floor.material.opacity = 0.86 + 0.14 * cos(phase)
   }
 }
 
 export function roadGear(scene: T.Scene, reduced: boolean) {
-  const pools = new Map<Kind, ReturnType<typeof beacon>[]>(kinds.map((k) => [k, [beacon(scene, k)]]))
+  const pools = new Map<Kind, ReturnType<typeof beacon>[]>(
+    kinds.map((k) => [k, [beacon(scene, k)]]),
+  )
   const used = { wood: 0, iron: 0, chain: 0 }
-  return (race: Sprint) => {
+  return (race: RaceView) => {
     for (const kind of kinds) used[kind] = 0
     if (race.phase === 'run' || race.phase === 'count' || race.phase === 'pause') {
       const s = race.you.fall?.s ?? race.you.s
@@ -303,7 +308,7 @@ export function bikeGear(body: T.Group, reduced: boolean) {
   sweep.frustumCulled = false
   const last = new T.Vector3()
   let previous = -1
-  return (b: Bike, r: Sprint, sample: ReturnType<typeof pose> | undefined) => {
+  return (b: Bike, r: RaceView, sample: ReturnType<typeof pose> | undefined) => {
     const item = heldGear(b)
     const visible = !!item && !!sample && r.phase !== 'finish'
     const chain = visible && item?.kind === 'chain'

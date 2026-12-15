@@ -1,3 +1,4 @@
+import { pilots, machines } from './lineup.ts'
 import { gearFor } from './powertrain.ts'
 import type { Bike } from './race.ts'
 import { Vector3 as V } from 'three'
@@ -81,6 +82,9 @@ const remount = clip([0, 0.84], [0.15, 1], [0.41, 0.05], [0.55, -0.1], [0.76, 0]
 const change = clip([0, 0], [0.055, 1], [0.12, 0.48], [0.23, 0])
 export const stance = () => ({
   foot: 1,
+  glance: 0,
+  load: 0,
+  sway: 0,
   brace: 0,
   guard: 0,
   carry: 0,
@@ -94,7 +98,8 @@ export const stance = () => ({
 })
 export function animate(b: Bike, dt: number) {
   const a = b.posture
-  const blend = (v: number, target: number, speed: number) => v + (target - v) * (1 - exp(-speed * dt))
+  const blend = (v: number, target: number, speed: number) =>
+    v + (target - v) * (1 - exp(-speed * dt))
   const gear = gearFor(max(0, b.v), a.gear)
   if (gear > a.gear) a.shift = 0
   a.gear = gear
@@ -107,14 +112,18 @@ export function animate(b: Bike, dt: number) {
   a.guard = blend(a.guard, b.guard > 0 ? 1 : 0, b.hit ? 32 : 24)
   a.hang = blend(a.hang, (-b.tilt * 0.83 + b.steer * 0.23) * unit(abs(b.v) / 8), 9)
   a.crouch = blend(a.crouch, unit(crouch(b.v) - b.pitch * 2.5 - 0.23 * a.guard), 7)
+  a.load = blend(a.load, max(-1, min(1, b.compression * 32 + b.pitch * 6)), 8)
+  a.sway = blend(a.sway, b.hurtSide * stagger(b.hit), b.hit > 0.32 ? 16 : 8)
   a.look = blend(a.look, b.steer * 0.42 + a.hang * 0.33 + b.slip * 0.65, 13)
 }
 
 const up = new V(0, 1, 0)
 export function pose(b: Bike, time: number, winning: boolean) {
   const a = b.posture
+  const rider = pilots[b.pilot]
   const equipped = heldGear(b)
-  const move = b.swing > 0 && b.swingGear && equipped === b.swingGear ? moves[b.swingGear.kind] : null
+  const move =
+    b.swing > 0 && b.swingGear && equipped === b.swingGear ? moves[b.swingGear.kind] : null
   // On contact, stop the outward curve at the actual contact frame.
   // Ease back to the riding pose. A miss follows the complete clip.
   const stopped = move && b.landed && b.remainingAtContact > 0
@@ -137,7 +146,8 @@ export function pose(b: Bike, time: number, winning: boolean) {
   const breath = sin(time * 2.8) * 0.009 * (1 - 0.76 * a.crouch)
   const victory = winning ? unit(time * 2) : 0
   const inside = a.hang,
-    low = a.crouch - 0.36 * victory
+    low =
+      a.crouch - 0.36 * victory + (b.model === 1 ? 0.29 : b.model === 2 ? -0.09 : 0) - a.load * 0.12
   const stride = a.step
   const strideShift = a.back * sin(stride * PI * 2)
   const hips = new V(
@@ -147,21 +157,24 @@ export function pose(b: Bike, time: number, winning: boolean) {
       0.05 * a.foot * (1 - a.back) +
       strideShift * 0.026,
     0.937 + 0.033 * transfer - 0.025 * a.foot + 0.065 * mount + 0.013 * abs(strideShift),
-    0.286 + low * 0.058 - 0.048 * a.brace + 0.03 * mount,
+    0.286 - 0.024 * a.load + low * 0.058 - 0.048 * a.brace + 0.03 * mount,
   )
   const twist =
     b.side * rotation * (b.kick ? -0.39 : 0.37) +
     b.hurtSide * (b.zone === 'lower' ? -0.32 : 0.51) * recoil +
     b.guardSide * (0.33 * a.guard + 0.1 * shield) +
     b.side * turn -
+    0.14 * a.glance -
     0.13 * inside -
     0.35 * a.back
   const shoulders = new V(
     inside * 0.228 +
       b.side * (b.kick ? -0.1 : 0.268) * rotation +
-      b.hurtSide * 0.205 * recoil -
+      b.hurtSide * 0.175 * recoil +
+      a.sway * 0.074 -
       0.043 * a.foot,
     1.38 +
+      rider.height +
       0.04 * a.foot +
       0.045 * a.brace +
       0.32 * rise -
@@ -171,6 +184,7 @@ export function pose(b: Bike, time: number, winning: boolean) {
       0.052 * extension -
       0.036 * shift,
     -0.035 -
+      (b.model === 1 ? 0.069 : b.model === 2 ? 0.06 : 0) -
       0.106 * low +
       0.115 * recoil +
       0.061 * a.foot +
@@ -185,19 +199,29 @@ export function pose(b: Bike, time: number, winning: boolean) {
       new V(
         b.hurtSide * whiplash * 0.149 - inside * 0.131,
         0.354,
-        -0.035 - 0.052 * shift + 0.054 * recoil,
+        -0.035 -
+          (b.model === 1 ? 0.069 : b.model === 2 ? 0.06 : 0) -
+          0.052 * shift +
+          0.054 * recoil,
       ).setLength(0.37),
     )
   const look =
     -b.hurtSide * whiplash * 0.74 -
+    a.glance * (1 - extension) +
+    a.sway * 0.19 -
     b.side * wind * 0.46 -
     a.look -
     b.side * extension * 0.67 +
     0.13 * a.foot * sin(time * 0.97) -
     0.82 * a.back
   function limb(k: number) {
-    const start = shoulders.clone().add(new V(k * 0.206, -0.025, 0).applyAxisAngle(up, twist))
-    const hand = new V(k * 0.308, 0, 0.122).applyAxisAngle(up, -b.fork).add(new V(0, 1.256, -0.43))
+    const start = shoulders
+      .clone()
+      .add(new V(k * rider.shoulders, -0.025, 0).applyAxisAngle(up, twist))
+    const [gripX, gripY, gripZ] = machines[b.model].grip
+    const hand = new V(k * gripX, 0, gripZ + 0.43)
+      .applyAxisAngle(up, -b.fork)
+      .add(new V(0, gripY, -0.43))
     // Both wrists converge in front of the torso on a side change.
     if (k === side && a.carry > 0) {
       const grip = start.clone().add(new V(k * 0.329, 0.095 + 0.038 * a.brace, -0.235))
@@ -217,7 +241,10 @@ export function pose(b: Bike, time: number, winning: boolean) {
         neck.clone().add(new V(k * 0.205, 0.2 + 0.054 * shield, -0.118 - 0.06 * shield)),
         a.guard,
       )
-    hand.lerp(start.clone().add(new V(k * 0.4, 0.012, -0.109)), recoil * 0.79)
+    hand.lerp(
+      start.clone().add(new V(k * 0.4, 0.012, -0.109)),
+      recoil * (b.hurtSide === k ? 0.9 : 0.24),
+    )
     if (k < 0) hand.lerp(start.clone().add(new V(-0.16, 0.52, 0.084)), victory)
     if (pass > 0) hand.lerp(shoulders.clone().add(new V(0, 0.034, -0.355)), pass)
     hand.sub(start).clampLength(0.1, 0.59).add(start)

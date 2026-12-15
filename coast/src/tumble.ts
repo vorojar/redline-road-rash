@@ -174,7 +174,7 @@ export class Tumble {
   }
   advance() {
     this.age += STEP
-    if (this.age >= 0.2 && this.age - STEP < 0.2) this.field.separate(this.machine, this.id)
+    if (this.age >= 0.2 && this.age - STEP < 0.2) this.field.separate(this.machine)
     const frame = this.machine
     this.rotation.copy(frame.rotation())
     this.position.copy(frame.translation()).add(new V(0, -0.61, 0).applyQuaternion(this.rotation))
@@ -203,12 +203,14 @@ export class Tumble {
         const d = delta.length()
         if (d < 1e-7 || Math.abs(d - length) < slack) continue
         delta.multiplyScalar(
-          (stiffness * (d - length - Math.sign(d - length) * slack)) / ((a.invMass + b.invMass) * d),
+          (stiffness * (d - length - Math.sign(d - length) * slack)) /
+            ((a.invMass + b.invMass) * d),
         )
         a.pos.addScaledVector(delta, a.invMass)
         b.pos.addScaledVector(delta, -b.invMass)
       }
-      for (const j of this.joints) j.pos.y = Math.max(j.pos.y, elevation(this.riderS) + j.radius - 0.01)
+      for (const j of this.joints)
+        j.pos.y = Math.max(j.pos.y, elevation(this.riderS) + j.radius - 0.01)
     }
     if (this.age > 1.91) {
       for (const [i, height] of [

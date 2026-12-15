@@ -48,7 +48,9 @@ function strut(a: Point, b: Point, r: number, end = r) {
     mid = from.clone().lerp(to, 0.5)
   const g = new T.CylinderGeometry(end, r, from.distanceTo(to), 20)
   return g
-    .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0, 1, 0), to.sub(from).normalize()))
+    .applyQuaternion(
+      new T.Quaternion().setFromUnitVectors(new V(0, 1, 0), to.sub(from).normalize()),
+    )
     .translate(mid.x, mid.y, mid.z)
 }
 function shell(x: number, y: number, z: number, w: number, h: number, d: number) {
@@ -168,7 +170,11 @@ export function chassis(body: T.Object3D, tint: T.Color, brake: T.Material) {
   )
   const spring: Point[] = []
   for (let i = 0; i <= 90; i++)
-    spring.push([0.047 * cos(i * 0.48), 0.491 + i * 0.003, 0.38 + 0.047 * sin(i * 0.48) + i * 0.0014])
+    spring.push([
+      0.047 * cos(i * 0.48),
+      0.491 + i * 0.003,
+      0.38 + 0.047 * sin(i * 0.48) + i * 0.0014,
+    ])
   accents.push(
     new T.TubeGeometry(new T.CatmullRomCurve3(spring.map((p) => new V(...p))), 124, 0.009, 6),
   )
@@ -212,7 +218,11 @@ export function chassis(body: T.Object3D, tint: T.Color, brake: T.Material) {
     }
     dark.push(strut([s * 0.075, 0.962, 1.054], [s * 0.061, 0.774, 1.16], 0.014))
     // Twin tapered carbon cans with a titanium lip, heat shield and recessed bore.
-    const pipe = (z: number): Point => [s * (0.168 + (0.97 - z) * 0.075), 0.589 + (z - 0.97) * 0.49, z]
+    const pipe = (z: number): Point => [
+      s * (0.168 + (0.97 - z) * 0.075),
+      0.589 + (z - 0.97) * 0.49,
+      z,
+    ]
     black.push(strut(pipe(0.589), pipe(0.937), 0.079, 0.067))
     alloy.push(strut(pipe(0.929), pipe(0.972), 0.068, 0.056))
     for (const z of [0.614, 0.718, 0.89])
@@ -405,7 +415,7 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
     waist = joint('lumbar'),
     head = joint('head')
   const paint = lacquer(tint)
-  const width = [1.04, 0.94, 1.13, 0.99][index]
+  const width = [1.06, 0.96, 1.17, 0.92][index]
   const jacket = garment(
     [
       [-0.043, 0.153, 0.107],
@@ -443,7 +453,16 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
       sin(144 * y + 24 * a + Math.sin(x * 23)) *
       smooth(y, 0.018, 0.074) *
       (1 - smooth(y, 0.09, 0.225))
-    pos.setZ(i, z + back * (hump + pad + wrinkle + 0.006))
+    const fit = index === 3 ? -0.115 : index === 0 ? 0.076 : index === 2 ? 0.048 : -0.024
+    const waist = Math.exp(-(((y - 0.126) / 0.104) ** 2))
+    const folds =
+      0.004 * sin(92 * y + 6 * sin(13 * x) + 2 * sin(20 * y)) * (1 - smooth(y, 0.21, 0.38))
+    pos.setX(i, x * (1 + fit * waist) + folds * x * 4)
+    pos.setZ(
+      i,
+      z * (1 + fit * waist) +
+        back * (hump * (index === 1 ? 1 : 0.38) + pad + wrinkle + folds + 0.008),
+    )
     uv.setY(i, (y + 0.043) / 0.521)
   }
   jacket.computeVertexNormals()
@@ -766,4 +785,280 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
     ),
   )
   batch(head, ivory, bead(0.003, [-0.081, 0.229, 0.154], [0, 0.227, 0.162], [0.081, 0.229, 0.154]))
+}
+
+// A fitted, moving outer layer for each silhouette. The free sections are
+// articulated in their parent's local space, so orbit and replay agree.
+export function signature(rider: T.Object3D, index: number, tint: T.Color) {
+  const spine = rider.getObjectByName('spine')!,
+    head = rider.getObjectByName('head')!
+  const trim = lacquer(tint)
+  const cloth = new T.MeshStandardMaterial({
+    color: 0x21232a,
+    roughness: 0.8,
+    bumpMap: grain,
+    bumpScale: 0.0014,
+  })
+  const flutter: { node: T.Group; side: number; phase: number }[] = []
+  const strap = (
+    parent: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    side: number,
+    hair = false,
+  ) => {
+    let last = parent
+    for (let i = 0; i < (hair ? 7 : 3); i++) {
+      const link = new T.Group()
+      link.position.set(i ? 0 : x, i ? -0.048 : y, i ? 0 : z)
+      last.add(link)
+      flutter.push({ node: link, side, phase: i })
+      if (hair) {
+        const radius = 0.024 - i * 0.0024
+        const strands = []
+        for (let j = 0; j < 3; j++) {
+          const a = (j * 2 * PI) / 3 + i * 0.95
+          strands.push(
+            strut(
+              [radius * cos(a), 0, radius * sin(a)],
+              [radius * cos(a + 0.95), -0.052, radius * sin(a + 0.95)],
+              radius * 0.83,
+              radius * 0.73,
+            ),
+          )
+        }
+        batch(
+          link,
+          new T.MeshStandardMaterial({
+            color: i === 0 || i === 5 ? 0xd48e32 : 0x522412,
+            roughness: 0.48,
+          }),
+          ...strands,
+        )
+      } else {
+        batch(
+          link,
+          i === 2 ? trim : cloth,
+          new T.BoxGeometry(0.031, 0.051, 0.007).translate(0, -0.024, 0),
+        )
+      }
+      last = link
+    }
+  }
+  if (index === 0) {
+    // A folded storm collar with a stitched lip, asymmetric leather sling.
+    batch(
+      spine,
+      cloth,
+      garment(
+        [
+          [0.327, 0.067, 0.046, 0.164],
+          [0.36, 0.14, 0.073, 0.132],
+          [0.416, 0.197, 0.11, 0.102],
+          [0.458, 0.175, 0.119, 0.063],
+          [0.485, 0.134, 0.116, 0.016],
+        ],
+        0.006,
+      ),
+    )
+    for (const side of [-1, 1]) {
+      batch(
+        spine,
+        satin,
+        bead(
+          0.006,
+          [side * 0.168, 0.446, 0.122],
+          [side * 0.127, 0.393, 0.19],
+          [side * 0.036, 0.355, 0.214],
+          [0, 0.349, 0.211],
+        ),
+      )
+      const arm = rider.getObjectByName('upper_arm_' + (side < 0 ? 'L' : 'R'))!
+      batch(
+        arm,
+        cloth,
+        garment(
+          [
+            [-0.042, 0.069, 0.079],
+            [0.02, 0.105, 0.108],
+            [0.115, 0.097, 0.096],
+            [0.195, 0.081, 0.083],
+          ],
+          0.004,
+        ),
+      )
+      batch(
+        arm,
+        trim,
+        ...[0.095, 0.124].map((y) =>
+          garment(
+            [
+              [y, 0.101, 0.101],
+              [y + 0.012, 0.1, 0.099],
+            ],
+            0.001,
+          ),
+        ),
+      )
+    }
+    strap(spine, 0.162, 0.399, 0.158, 1)
+  } else if (index === 1) {
+    // A long vented aero cowl, with twin fins on the carbon helmet.
+    batch(
+      spine,
+      carbon,
+      garment(
+        [
+          [0.162, 0.01, 0.019, 0.144],
+          [0.27, 0.066, 0.062, 0.158],
+          [0.389, 0.093, 0.093, 0.154],
+          [0.455, 0.079, 0.068, 0.143],
+          [0.474, 0.032, 0.02, 0.127],
+        ],
+        0.0006,
+      ),
+    )
+    for (const side of [-1, 1]) {
+      batch(
+        spine,
+        trim,
+        bead(
+          0.009,
+          [0, 0.175, 0.16],
+          [side * 0.048, 0.264, 0.203],
+          [side * 0.072, 0.371, 0.217],
+          [side * 0.059, 0.449, 0.188],
+        ),
+      )
+      batch(
+        head,
+        trim,
+        fairing(
+          [0.023, 0.013, 0.239, 0.266],
+          [0.144, 0.021, 0.218, 0.252],
+          [0.197, 0.003, 0.222, 0.232],
+        ).translate(side * 0.069, 0, 0),
+      )
+    }
+    batch(
+      spine,
+      satin,
+      ...Array.from({ length: 5 }, (_, j) =>
+        strut([-0.04, 0.34 + j * 0.015, 0.242], [0.04, 0.34 + j * 0.015, 0.242], 0.004),
+      ),
+    )
+  } else if (index === 2) {
+    // Overlapping back plates and broad shoulder cups.
+    for (let i = 0; i < 6; i++) {
+      const w = 0.106 + i * 0.012,
+        y = 0.094 + i * 0.053,
+        z = 0.158 + i * 0.008
+      const bone = rider.getObjectByName(i < 2 ? 'lumbar' : i < 4 ? 'thorax' : 'spine')!
+      batch(bone, satin, shell(0, y, z, w, 0.056, 0.034))
+      batch(
+        bone,
+        trim,
+        bead(0.006, [-w * 0.88, y, z + 0.016], [0, y - 0.032, z + 0.033], [w * 0.88, y, z + 0.016]),
+      )
+    }
+    for (const k of [-1, 1]) {
+      const arm = rider.getObjectByName('upper_arm_' + (k < 0 ? 'L' : 'R'))!
+      batch(arm, carbon, shell(k * 0.019, 0.043, 0, 0.128, 0.144, 0.129))
+      batch(arm, trim, shell(k * 0.056, 0.031, 0, 0.103, 0.109, 0.122))
+      batch(arm, steel, ...[-1, 1].map((z) => shell(k * 0.131, 0.021, z * 0.083, 0.01, 0.01, 0.01)))
+      batch(head, satin, shell(k * 0.134, 0.142, 0.014, 0.023, 0.065, 0.055))
+    }
+  } else {
+    batch(head, foam, shell(0, 0.09, 0.129, 0.058, 0.044, 0.041))
+    strap(head, 0, 0.104, 0.155, 1, true)
+    for (const side of [-1, 1]) {
+      batch(
+        spine,
+        ivory,
+        bead(
+          0.009,
+          [0, 0.144, 0.149],
+          [side * 0.136, 0.333, 0.158],
+          [side * 0.151, 0.406, 0.11],
+          [side * 0.091, 0.467, 0.068],
+        ),
+      )
+    }
+  }
+  return (time: number, speed: number, bank: number) => {
+    const wind = Math.min(1, Math.abs(speed) / 42)
+    for (const { node, side, phase: i } of flutter) {
+      node.rotation.x =
+        (i === 0 ? -0.89 - wind * 0.72 : 0.09) + wind * 0.085 * sin(time * 12 - i * 0.93)
+      node.rotation.z =
+        side * (i === 0 ? 0.13 : 0) +
+        bank * 0.12 +
+        (0.021 + 0.061 * wind) * sin(time * 7 - i * 0.64)
+    }
+  }
+}
+
+export function roadster(root: T.Object3D, model: number, color: T.Color, brake: T.Material) {
+  const paint = lacquer(color)
+  const sport = model === 1
+  const z = sport ? 0.97 : 1.14
+  for (const k of [-1, 1]) {
+    const tail = (x: number, y: number, d: number): Point => [k * x, y, d]
+    if (sport) {
+      batch(
+        root,
+        carbon,
+        fairing(
+          [0.42, 0.12, 0.76, 0.81],
+          [0.57, 0.206, 0.74, 0.89],
+          [0.88, 0.169, 0.8, 0.967],
+          [1.015, 0.05, 0.88, 0.925],
+        ).translate(k * 0.025, 0, 0),
+      )
+      batch(
+        root,
+        paint,
+        bead(
+          0.018,
+          tail(0.202, 0.805, 0.52),
+          tail(0.199, 0.891, 0.728),
+          tail(0.145, 0.955, 0.915),
+          tail(0.04, 0.92, 1.012),
+        ),
+      )
+      batch(
+        root,
+        brake,
+        bead(
+          0.019,
+          tail(0.158, 0.888, 0.948),
+          tail(0.117, 0.896, 0.989),
+          tail(0.028, 0.914, 1.026),
+        ),
+      )
+      batch(
+        root,
+        satin,
+        bead(0.02, tail(0.22, 0.78, 0.4), tail(0.29, 0.53, 0.09), tail(0.289, 0.36, -0.156)),
+      )
+    } else {
+      batch(root, carbon, shell(k * 0.234, 0.696, 0.788, 0.086, 0.147, 0.288))
+      batch(root, paint, shell(k * 0.236, 0.776, 0.79, 0.096, 0.099, 0.291))
+      batch(
+        root,
+        steel,
+        bead(
+          0.012,
+          tail(0.314, 0.641, 0.559),
+          tail(0.326, 0.625, 0.883),
+          tail(0.229, 0.634, 1.103),
+        ),
+      )
+      batch(root, brake, strut(tail(0.19, 0.768, 1.077), tail(0.28, 0.768, 1.065), 0.016))
+    }
+    batch(root, steel, strut(tail(0.104, 0.817, z - 0.14), tail(0.07, 0.68, z + 0.073), 0.009))
+  }
+  batch(root, satin, new T.BoxGeometry(0.18, 0.092, 0.015).translate(0, 0.68, z + 0.08))
+  return new T.Group()
 }

@@ -1,17 +1,30 @@
 export const LENGTH = 3600
 export const villages = [
-  [386, 550, 'SANTA LUCIA'],
-  [862, 1038, 'PORTO BLU'],
-  [1378, 1542, 'SAN MARCO'],
-  [1774, 1906, 'BELVEDERE'],
-  [2072, 2208, 'RIVIERA'],
-  [2484, 2674, 'MARINA'],
-  [3094, 3214, 'CASTELLO'],
+  [406, 572, 'SANTA LUCIA'],
+  [792, 852, 'PORTO BLU'],
+  [1668, 1762, 'BELVEDERE'],
+  [2330, 2488, 'VIA CENTRALE'],
+  [2522, 2760, 'MIDTOWN'],
+  [2822, 2976, 'RIVIERA'],
+  [3024, 3188, 'CASTELLO'],
   [3376, 3642, 'COSTA ROSSA'],
 ] as const
 export const bridges = [
   [635, 788],
-  [2776, 2980],
+  [1800, 2295],
+] as const
+export const tunnel = [1330, 1624] as const
+export const gallery = [1110, 1302] as const
+export const covered = (s: number) => [gallery, tunnel].some(([a, b]) => s >= a && s <= b)
+export const sectors = [
+  [0, 'Old Port'],
+  [400, 'Yacht Basin'],
+  [850, 'Cliffside'],
+  [1300, 'Monte Nero'],
+  [1800, 'Skybridge'],
+  [2300, 'Midtown'],
+  [2800, 'Riviera'],
+  [3200, 'Grand Prix'],
 ] as const
 export const onBridge = (s: number) => bridges.some(([a, b]) => s >= a && s <= b)
 export const streets = [[-18, 36], [67, 140], [171, 250], ...villages.map(([a, b]) => [a, b])]
@@ -52,17 +65,19 @@ for (const [n, [start, end]] of villages.entries()) {
   while (s < end - 7) {
     const width = Math.min(end - s, 9.3 + 2.25 * Math.sin(s * 3.14 + n) ** 2)
     const center = s + width / 2
-    const height = 8.2 + 4.5 * Math.cos(center * 0.32 + n) ** 2
+    const height =
+      (start >= 2300 && start < 2800 ? 14 : 7.5) +
+      (start >= 2300 && start < 2800 ? 9 : 4) * Math.cos(center * 0.32 + n) ** 2
     shops.push([center, (n + lot * 3) % 4, width + 0.12, height])
-    if (lot % 2 === 0) palmSites.push(s + 1.5)
-    for (const dx of [3.1, 7.5]) planters.push(s + dx)
-    if (lot % 4 === 0 || (start > 3300 && lot % 2 === 0)) pennants.push(Math.round(center))
+    if ((n < 2 || n >= 5) && lot % 2 === 0) palmSites.push(s + 1.5)
+    if (n === 2 || n >= 5) for (const dx of [3.1, 7.5]) planters.push(s + dx)
+    if (start > 3300 && lot % 2 === 0) pennants.push(Math.round(center))
     s += width
     lot++
   }
 }
 for (let s = 257; s < LENGTH + 45; s += 11 + Math.floor(8 * Math.cos(s * 0.67) ** 2)) {
-  if (onBridge(s)) continue
+  if (onBridge(s) || covered(s) || (s > 850 && s < 1300) || (s > 2250 && s < 2800)) continue
   if (inTown(s) || Math.cos(s * 0.04) > -0.2) coastPalms.push(s)
   if (!inTown(s) && Math.sin(s * 0.05) > 0.22) palmSites.push(s)
 }

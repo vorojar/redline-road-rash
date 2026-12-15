@@ -2,9 +2,15 @@
 
 **[Play in your browser](https://vorojar.github.io/redline-road-rash/)**
 
-Race three other riders along 3.6 km of coastal road. Hold W or ↑ to accelerate. Release to coast. The race clock and rivals wait for your first throttle input after the countdown. Assisted mode still follows bends and limits corner speed. Change lanes to pull alongside a rival, then tap Attack. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
+Race seven other riders along 3.6 km of coastal road. Hold W or ↑ to accelerate. Release to coast. The race clock and rivals wait for your first throttle input after the countdown. Assisted mode still follows bends and limits corner speed. Change lanes to pull alongside a rival, then tap Attack. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
 
 Finish first for the gold cup or second for the silver cup. Each cup has its own confetti and music. Mute sound from the menu or results screen. With reduced motion enabled on your device, trophies stay still and confetti is off.
+
+## Garage and replay
+
+Choose Rook, Apex, Bruno or Vega and drag the scene to orbit the bike. Viper balances handling and acceleration, Phantom turns faster and Revenant accelerates harder. Select one of five fixed conditions or Dynamic to change the light and weather along the route.
+
+Choose **Replay & Photo** from Pause or Results. Drag the timeline, jump to the latest clash at quarter speed, orbit the rider and adjust the camera. **Save PNG** captures the frame without the controls. The replay stays in memory for this race only. It retains up to 5,400 samples and drops the oldest ones on long rides.
 
 ## Gear
 
@@ -27,7 +33,7 @@ Rivals can collect gear too. A perfect block swaps gear. A knockout can transfer
 
 ## Racing tips
 
-- After the harbor turns, sixth gear takes you past 200 km/h. Look for eight neighborhoods, two bridges and two coastal galleries. Engine sounds change with gear, throttle and the distance to other riders.
+- After the harbor turns, sixth gear takes you past 200 km/h. Look for the marina, cliff road, mountain tunnel, sea bridge, elevated city roads and hillside villas. Engine sounds change with gear, throttle and the distance to other riders.
 - Your rider targets either side automatically. Release and press Attack again after a hit to follow up with a kick. Block during the last 0.24 seconds before a hit to counter. The cyan bar shows your guard stamina. The white bar shows your balance.
 - A glancing hit slows you down. A hard collision or loss of balance can knock you off the bike. You remount after 2.6 seconds.
 - [Manual mode](https://vorojar.github.io/redline-road-rash/?manual) lets you steer freely, reverse, drift and explore the marina. Assisted and Manual modes keep separate personal bests.

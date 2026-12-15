@@ -47,7 +47,7 @@ export class Circuit {
   private live = new Map<Bike, Entry>()
   private traffic = new Map<Car, Sedan>()
   private events = new R.EventQueue(true)
-  private unused = [8, 16, 32, 64]
+  private unused = Array.from({ length: 8 }, (_, i) => 1 << (3 + i))
   constructor(distance = LENGTH) {
     const w = this.world
     w.timestep = STEP
@@ -249,9 +249,9 @@ export class Circuit {
   }
   // Initially the rider straddles the seat. Only turn on contact with
   // their own bike once the limbs have cleared the frame.
-  separate(machine: R.RigidBody, id: number) {
+  separate(machine: R.RigidBody) {
     for (let i = 0; i < machine.numColliders(); i++)
-      machine.collider(i).setCollisionGroups(groups(id << 4, 0xffff))
+      machine.collider(i).setCollisionGroups(groups(1 << 11, 0xffff))
   }
   release(id: number, bodies: R.RigidBody[]) {
     for (const body of bodies) {
@@ -294,7 +294,8 @@ export class Circuit {
         dz = after.z - before.z
       const loss = Math.hypot(dx, dz)
       if (loss < 0.48) return
-      const side = Math.sign(dx * Math.cos(b.course) + dz * Math.sin(b.course)) || -Math.sign(b.x) || 1
+      const side =
+        Math.sign(dx * Math.cos(b.course) + dz * Math.sin(b.course)) || -Math.sign(b.x) || 1
       const hard =
         loss > (source.owner ? 5.2 : 6.8) || (source.kind === 'Fallen rider' && Math.abs(b.v) > 13)
       const hit: Hit = {

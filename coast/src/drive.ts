@@ -1,3 +1,4 @@
+import { machines } from './lineup.ts'
 import { topSpeed, boostSpeed, coastDrag } from './powertrain.ts'
 import type { Bike, Controls } from './race.ts'
 import { grade } from './track.ts'
@@ -30,13 +31,18 @@ export function ride(p: Bike, c: Controls, boost: boolean, dt: number) {
           (boost ? 12 : 0)
       : 0
   const slope = -9.81 * grade(p.s) * cos(p.yaw)
-  const resistance = (p.guard ? 2 : 0) + abs(p.steer) * 0.67 + (c.gas || c.brake ? 0 : coastDrag(speed))
+  const resistance =
+    (p.guard ? 2 : 0) + abs(p.steer) * 0.67 + (c.gas || c.brake ? 0 : coastDrag(speed))
   const prev = p.v
-  p.v = approach(p.v + (drive + slope) * dt, 0, resistance * dt)
+  p.v = approach(
+    p.v + (drive * (c.gas && !c.brake ? machines[p.model].power : 1) + slope) * dt,
+    0,
+    resistance * dt,
+  )
   if (c.brake && !reverse && p.v < 0.14) p.v = 0
   p.v = Math.max(-4.3, Math.min(boostSpeed, p.v))
   const accel = (p.v - prev) / dt
-  p.steer = follow(p.steer, steer, steer ? 11 : 14, dt)
+  p.steer = follow(p.steer, steer, steer ? 11 * machines[p.model].steering : 14, dt)
   const sliding = !!c.drift && speed > 7.2 && p.v > 0
   p.slide = follow(p.slide, sliding ? 1 : 0, sliding ? 9 : 5, dt)
   p.v = approach(p.v, 0, p.slide * 5.4 * dt)

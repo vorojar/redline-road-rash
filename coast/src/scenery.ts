@@ -1,4 +1,6 @@
-import { onBridge, bridges, villages } from './layout'
+import { lighting } from './weather'
+import { dot, mix } from 'three/tsl'
+import { onBridge, covered, bridges, villages } from './layout'
 import { landmarks } from './landmarks'
 import { turns, seaLevel } from './track'
 import * as T from 'three/webgpu'
@@ -57,7 +59,14 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const sun = new T.DirectionalLight(0xffdca6, 2.65)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(low ? 1024 : 2048)
-  Object.assign(sun.shadow.camera, { near: 1, far: 142, left: -28, right: 28, bottom: -21, top: 21 })
+  Object.assign(sun.shadow.camera, {
+    near: 1,
+    far: 142,
+    left: -28,
+    right: 28,
+    bottom: -21,
+    top: 21,
+  })
   sun.shadow.bias = -0.00025
   sun.shadow.normalBias = 0.022
   sun.shadow.camera.updateProjectionMatrix()
@@ -107,17 +116,26 @@ export async function scenery(scene: T.Scene, low: boolean) {
         skyIndices.push(k - 146, k - 145, k, k - 146, k, k - 1)
       }
     }
-  const dome = mesh(
-    geom(skyPos, skyUV, skyIndices),
-    new T.MeshBasicMaterial({ map: sky, side: T.DoubleSide, toneMapped: false, fog: false }),
-  )
+  const skyTint = uniform(new T.Color(0xffffff))
+  const grey = uniform(0)
+  const wet = uniform(0)
+  const skyShader = new T.MeshBasicNodeMaterial({
+    side: T.DoubleSide,
+    toneMapped: false,
+    fog: false,
+  })
+  const skySample = texture(sky)
+  const gradeSky = (sample: typeof skySample) =>
+    mix(sample.rgb, vec3(dot(sample.rgb, vec3(0.25, 0.65, 0.1))), grey).mul(skyTint)
+  skyShader.colorNode = gradeSky(skySample)
+  const dome = mesh(geom(skyPos, skyUV, skyIndices), skyShader)
   const clock = uniform(0)
   const water = new T.MeshBasicNodeMaterial()
   water.fog = false
   water.toneMapped = false
   const q = positionWorld.xz.mul(0.09)
   const shimmer = texture(rough, q.mul(vec2(0.19, 0.49)).add(vec2(clock.mul(0.04), 0))).r
-  water.colorNode = texture(sky, uv().add(vec2(shimmer.sub(0.5).mul(0.015), 0))).rgb.mul(
+  water.colorNode = gradeSky(texture(sky, uv().add(vec2(shimmer.sub(0.5).mul(0.015), 0)))).mul(
     shimmer.mul(0.36).add(0.76),
   )
   // Sea around the stacks, feathered into the distant panoramic ocean.
@@ -223,8 +241,14 @@ export async function scenery(scene: T.Scene, low: boolean) {
     .mul(vec3(0.76, 0.79, 0.85))
     .mul(mask)
     .mul(variation.mul(0.26).add(0.8))
-  road.specularIntensity = 0.3
-  road.roughnessNode = grain.mul(0.17).add(0.74)
+    .mul(wet.mul(-0.35).add(1))
+  const puddles = texture(rough, uv().mul(vec2(0.18, 0.19))).r
+  const patches = smoothstep(0.57, 0.81, puddles.mul(0.74).add(variation.mul(0.26)))
+    .mul(0.77)
+    .add(0.23)
+    .mul(wet)
+  road.specularIntensityNode = patches.mul(0.7).add(0.3)
+  road.roughnessNode = grain.mul(0.17).add(0.74).sub(patches.mul(0.63))
   road.normalMap = normal
   road.normalScale.setScalar(0.77)
   const endRoad = LENGTH + 106
@@ -270,7 +294,9 @@ export async function scenery(scene: T.Scene, low: boolean) {
       center = a.clone().lerp(b, 0.5)
     const rot = new T.Quaternion().setFromUnitVectors(v(0, 1, 0), b.clone().sub(a).normalize())
     batch(
-      new T.CylinderGeometry(r, r, l, n).applyQuaternion(rot).translate(center.x, center.y, center.z),
+      new T.CylinderGeometry(r, r, l, n)
+        .applyQuaternion(rot)
+        .translate(center.x, center.y, center.z),
       m,
     )
   }
@@ -319,7 +345,15 @@ export async function scenery(scene: T.Scene, low: boolean) {
   for (const s of [0, LENGTH]) {
     for (let i = 0; i < 24; i++)
       for (let j = 0; j < 2; j++)
-        box(s + j * 0.43, -4.945 + i * 0.43, 0.016, 0.431, 0.012, 0.431, (i + j) % 2 ? charcoal : white)
+        box(
+          s + j * 0.43,
+          -4.945 + i * 0.43,
+          0.016,
+          0.431,
+          0.012,
+          0.431,
+          (i + j) % 2 ? charcoal : white,
+        )
   }
 
   const crag = new T.MeshStandardMaterial({
@@ -381,7 +415,12 @@ export async function scenery(scene: T.Scene, low: boolean) {
     rock(at(s, -8.6 - rnd() * 1.65, -6.2 - rnd()), 3 + rnd(), 6.4 + rnd(), 4.1 + rnd() * 3)
   }
   for (let s = -10; s < 289; s += 4.6 + rnd() * 4.9) {
-    rock(at(s, -11.4 - rnd() * 4, -11.7 + rnd() * 2), 5 + rnd() * 3, 7.2 + rnd() * 2.7, 6 + rnd() * 3)
+    rock(
+      at(s, -11.4 - rnd() * 4, -11.7 + rnd() * 2),
+      5 + rnd() * 3,
+      7.2 + rnd() * 2.7,
+      6 + rnd() * 3,
+    )
   }
 
   const cypress = new T.MeshBasicMaterial({
@@ -408,7 +447,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   }
   mesh(mergeGeometries(grass), scrub)
   for (let s = -11; s < endRoad; s += 10 + rnd() * 12) {
-    if (inTown(s) || onBridge(s)) continue
+    if (inTown(s) || onBridge(s) || covered(s)) continue
     const size = 4 + rnd() * 6
     const base = at(s, 9.6 + rnd() * 2, size * 0.49 - 0.64)
     const plant = new T.PlaneGeometry(size * (1 + rnd() * 0.56), size).rotateY(
@@ -446,7 +485,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   let instance = 0
   for (let s = 287; s < endRoad; s += 4) {
     for (const side of [-1, 1]) {
-      if (onBridge(s) || (side === 1 && inTown(s))) continue
+      if (onBridge(s) || covered(s) || (side === 1 && inTown(s))) continue
       transform.position.copy(at(s, side * (8.95 + rnd()), side < 0 ? -5.5 : 0))
       transform.rotation.y = rnd() * PI
       transform.scale.set(2.2 + rnd(), side < 0 ? 6.2 + rnd() : 1.3 + rnd() * 4, 3 + rnd())
@@ -533,7 +572,9 @@ export async function scenery(scene: T.Scene, low: boolean) {
     pole(foot.clone().add(v(1.96 * sin(a), 14.75, 1.96 * cos(a))), 0.04, 0.04, 0.84, dark)
   }
   batch(
-    new T.TorusGeometry(1.96, 0.05, 6, 24).rotateX(PI / 2).translate(foot.x, foot.y + 15.54, foot.z),
+    new T.TorusGeometry(1.96, 0.05, 6, 24)
+      .rotateX(PI / 2)
+      .translate(foot.x, foot.y + 15.54, foot.z),
     dark,
   )
   const beam = light(scene, yellowLight, 9, 5, 1)
@@ -583,7 +624,10 @@ export async function scenery(scene: T.Scene, low: boolean) {
     for (let i = -2; i <= 2; i++) box(s, x + (i * width) / 5, 0.62, width * 0.116, 0.24, 0.23, gold)
   }
   const top = at(LENGTH, 0, 5.63)
-  batch(new T.PlaneGeometry(12, 1.36).rotateY(-heading(LENGTH)).translate(top.x, top.y, top.z), banner)
+  batch(
+    new T.PlaneGeometry(12, 1.36).rotateY(-heading(LENGTH)).translate(top.x, top.y, top.z),
+    banner,
+  )
   const fabric = new T.MeshBasicMaterial({
     map: label('REDLINE', '#ffbc18', '#12151a', 5),
     side: T.DoubleSide,
@@ -645,7 +689,8 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const updateDistricts = landmarks(scene, low)
   const wind = await street
   for (const [m, geos] of markings) mesh(mergeGeometries(geos), m, true)
-  return (s: number, camera: T.Camera, time: number) => {
+  const illuminate = lighting(scene, sun, ambient, low)
+  return (s: number, camera: T.Camera, time: number, mode: number, elapsed: number) => {
     clock.value = time
     wind(time, s)
     updateDistricts(s)
@@ -657,6 +702,10 @@ export async function scenery(scene: T.Scene, low: boolean) {
     beam.material.opacity = 0.56 + 0.43 * cos(time * 2)
     const target = at(s + 12)
     sun.target.position.copy(target)
-    sun.position.copy(target).add(v(-31, 24, -49))
+    const weather = illuminate(s, camera, time, mode, elapsed)
+    skyTint.value.copy(weather.tint)
+    grey.value = weather.grey
+    wet.value = weather.wet
+    road.normalScale.setScalar(0.77 - weather.wet * 0.47)
   }
 }

@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { at, heading, grade, elevation } from './road'
-import { villages, bridges } from './layout'
+import { villages, bridges, tunnel, gallery } from './layout'
 import { seaLevel } from './track'
 import { label } from './paint'
 
@@ -82,7 +82,7 @@ export function landmarks(scene: T.Scene, low: boolean) {
         box(s, x, 0.48, 0.17, 1.3, 0.17, paint)
       }
     }
-    for (const s of [a + 32, b - 32]) {
+    for (const s of a < 1000 ? [a + 32, b - 32] : [a + 40, a + 179, b - 179, b - 40]) {
       for (const side of [-1, 1]) {
         const x = side * 6.7
         box(s, x, 0, 1.32, 42, 1.9, paint)
@@ -109,14 +109,30 @@ export function landmarks(scene: T.Scene, low: boolean) {
       box(s, 0, 8.1, 11, 0.13, 1.38, gold)
     }
   }
-  for (const [a, b] of [
-    [1110, 1302],
-    [2260, 2392],
-  ]) {
+  for (const [a, b] of [gallery, tunnel]) {
+    const enclosed = a === tunnel[0]
     const stone = a < 2000 ? '#c59c75' : '#9f9487'
     for (let s = a; s < b; s += 6) {
       for (const side of [-1, 1]) {
         const x = side * 6.65
+        if (enclosed) {
+          const m = s + 3
+          box(m, x, 3, 1.12, 7.5, 8.05, '#484c53')
+          for (const y of [0.86, 1.21, 4.5]) {
+            beam(
+              m,
+              at(s, side * 5.98, y),
+              at(s + 6, side * 5.98, y),
+              0.122,
+              y === 1.21 ? gold : ivory,
+            )
+          }
+          box(m, side * 3.12, 7.01, 0.51, 0.21, 4.6, steel)
+          if (s === a || s === b - 6) {
+            box(s, side * 11.1, 3, 9.7, 14, 5.1, '#695d54', rock)
+            box(s, 0, 10, 17, 5, 7, '#8b7865', rock)
+          }
+        }
         box(s, x, 3.35, 1.15, 7.5, 1.27, stone)
         box(s, x, 0.55, 1.42, 1.18, 1.52, steel)
         box(s, x, 5.8, 1.46, 0.33, 1.52, ivory)
@@ -144,6 +160,7 @@ export function landmarks(scene: T.Scene, low: boolean) {
     plaque.position.copy(at(s - 0.13, 5.52, 4.87))
     plaque.rotation.y = -heading(s)
     section(s).add(plaque)
+    if (i !== 2 && i !== 6) continue
     const t = b - 23,
       x = 15.5,
       h = 17 + (i % 3) * 3
@@ -157,7 +174,7 @@ export function landmarks(scene: T.Scene, low: boolean) {
     box(t, x, h + 2.5, 5.45, 4.1, 5.45, i % 2 ? teal : red, roof)
     box(t, x, h + 5, 0.18, 1.36, 0.18, gold, column)
   }
-  for (const s of [331, 815, 1610, 2015, 2720, 3275]) {
+  for (const s of [331, 815, 3275]) {
     const base = seaLevel - elevation(s),
       x = -23
     box(s, x, base + 2, 28, 18, 27, '#806658', rock)
@@ -173,7 +190,15 @@ export function landmarks(scene: T.Scene, low: boolean) {
     box(s, x, y + 0.22, 3, 2, 10, ivory, rock)
     box(s, x, y + 5, 0.13, 10, 0.13, steel)
     for (let j = 0; j < 10; j++)
-      box(s, x - 2 + j * 0.185, y + 1.55 + j * 0.84, 4 - 0.37 * j, 0.87, 0.12, j === 2 ? red : ivory)
+      box(
+        s,
+        x - 2 + j * 0.185,
+        y + 1.55 + j * 0.84,
+        4 - 0.37 * j,
+        0.87,
+        0.12,
+        j === 2 ? red : ivory,
+      )
   }
   for (let s = 3430; s < 3590; s += 4) {
     for (let row = 0; row < 5; row++) {
@@ -194,11 +219,60 @@ export function landmarks(scene: T.Scene, low: boolean) {
         for (const side of [-1, 1]) {
           const hand = at(t + side * 0.44, x + 0.29, shoulder + (seed % 5 ? 0.48 : -0.31))
           beam(t, at(t + side * 0.19, x, shoulder), hand, 0.129, shirt)
-          if (!low) box(t + side * 0.44, x + 0.29, hand.y - elevation(t), 0.15, 0.18, 0.15, skin, rock)
+          if (!low)
+            box(t + side * 0.44, x + 0.29, hand.y - elevation(t), 0.15, 0.18, 0.15, skin, rock)
         }
       }
     }
   }
+  // Piers and port cranes, the cliff overlook, and the elevated train
+  // guideway are all placed in the road frame so they follow the bends.
+  for (let s = 420; s < 630; s += 34) {
+    const y = seaLevel - elevation(s)
+    box(s, -27, y + 0.56, 34, 1, 3, '#71513e')
+    for (let n = 0; n < 6; n++) box(s, -12 - 5 * n, y + 0.92, 0.44, 3, 0.48, ivory, column)
+  }
+  for (const s of [458, 526, 803]) {
+    box(s, 15, 9.9, 1.4, 20, 1.4, teal)
+    box(s, 9, 19, 20, 1.16, 1.36, gold)
+    box(s, 15, 17.4, 3, 2.5, 3, steel)
+    beam(s, at(s, 0, 18.7), at(s, 14, 22), 0.2, steel)
+    beam(s, at(s, 14, 22), at(s, 18, 19), 0.2, steel)
+    for (const x of [2, 2.7]) box(s, x, 15.85, 0.062, 5.2, 0.062, steel)
+    box(s, 2.36, 13.2, 1.9, 0.4, 0.71, gold)
+  }
+  for (let s = 865; s < 1103; s += 9) {
+    const rise = 6 + 9 * Math.sin(s * 0.11) ** 2
+    box(s, 12, 2.3, 11, rise, 13, '#a48166', rock, 0.18)
+    box(s, -11, -10, 8, 20, 12, '#886b56', rock, -0.12)
+    if (s % 3 === 1) box(s, 8, 7, 3, 12, 3, '#415038', rock)
+  }
+  for (let s = 2304; s < 2772; s += 6) {
+    for (const x of [-7.9, -4.5]) {
+      beam(s, at(s, x, 9.1), at(s + 6, x, 9.1), 0.96, steel)
+      beam(s, at(s, x, 9.75), at(s + 6, x, 9.75), 0.18, ivory)
+    }
+    box(s, -6.2, 9.42, 4.5, 0.19, 7.3, '#73787d')
+    if (s % 24 === 0) {
+      box(s, -7.3, -3.7, 1.34, 25, 1.55, '#8a847d')
+      box(s, -6.2, 8.3, 4.8, 0.77, 1.75, ivory)
+    }
+  }
+  for (let s = 2340; s < 2750; s += 18) {
+    const h = 22 + 27 * Math.cos(s) ** 2
+    const x = -26 - 6 * Math.sin(s)
+    box(s, x, h * 0.5 - 9, 14, h + 18, 14, '#455968')
+    for (let j = 2; j < h; j += 3.4) box(s, x, j, 14.5, 0.58, 14.52, j > h - 4 ? gold : '#96adbb')
+  }
+  const lamps = new T.MeshBasicMaterial({ color: 0xffe8be, toneMapped: false })
+  const strip = new T.BoxGeometry(0.26, 0.12, 3.9)
+  for (let s = tunnel[0] + 3; s < tunnel[1]; s += 6)
+    for (const side of [-1, 1]) {
+      const light = new T.Mesh(strip, lamps)
+      light.position.copy(at(s, side * 3.12, 6.86))
+      light.rotation.set(Math.atan(grade(s)), -heading(s), 0, 'YXZ')
+      section(s).add(light)
+    }
   for (const [group, bin] of batches) {
     for (const [shape, items] of bin) {
       const mesh = new T.InstancedMesh(shape, material, items.length)
