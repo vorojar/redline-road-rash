@@ -56,7 +56,7 @@ export function setupGuide() {
     const title = document.createElement('b')
     title.textContent = info.name
     const description = document.createElement('span')
-    description.textContent = info.help
+    description.textContent = info.action + ' · ' + info.help
     row.append(badge, title, description)
     document.getElementById('guideList')!.append(row)
   }

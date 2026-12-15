@@ -5,7 +5,7 @@ import { gearInfo, kinds, type Kind, type Pickup } from './gear'
 import { at, grade, heading } from './road'
 import { painted, softSpot, light, decal, shadow } from './paint'
 import type { Bike, Sprint } from './race'
-import type { pose } from './motion'
+import { heldGear, propScale, gripOffset, markerDistance, type pose } from './motion'
 
 const { PI, sin, cos } = Math
 const neon = (color: string) => new T.MeshBasicMaterial({ color, toneMapped: false })
@@ -264,10 +264,10 @@ export function bikeGear(body: T.Group, reduced: boolean) {
   const dynamic = hangingLinks(body)
   const models = { wood: originals.wood.clone(), iron: originals.iron.clone() }
   for (const m of Object.values(models)) {
-    m.position.y = 0.326
+    m.position.y = gripOffset
     hand.add(m)
   }
-  hand.scale.setScalar(0.74)
+  hand.scale.setScalar(propScale)
   const rim = light(hand, glows.wood, 0.43, 0.91, 0.4)
   const chainGlow = light(body, glows.chain, 0.45, 0.67, 0.39)
   const flare = light(body, glows.wood, 0.6, 0.6, 0.75)
@@ -304,14 +304,14 @@ export function bikeGear(body: T.Group, reduced: boolean) {
   const last = new T.Vector3()
   let previous = -1
   return (b: Bike, r: Sprint, sample: ReturnType<typeof pose> | undefined) => {
-    const item = b.gear
+    const item = heldGear(b)
     const visible = !!item && !!sample && r.phase !== 'finish'
     const chain = visible && item?.kind === 'chain'
     dynamic(chain ? b.chain : null)
     hand.visible = visible && !chain
     chainGlow.visible = chain
     if (visible && item && sample) {
-      const limb = sample.limb(1)
+      const limb = sample.limb(sample.side)
       const age = r.clock - b.acquired
       const pulse = reduced ? 0 : Math.max(0, 1 - age * 2.5)
       if (chain) {
@@ -327,15 +327,20 @@ export function bikeGear(body: T.Group, reduced: boolean) {
         rim.material.opacity = 0.18 + pulse * 0.64
       }
     }
-    const active = b.swingGear
+    const active = b.swingGear === item ? item : null
     sweep.visible = flare.visible =
       !!sample && !!active && b.swing > 0.064 && b.swing < 0.432 && !reduced
     if (!sample || !active || !sweep.visible) {
       previous = -1
       return
     }
-    const limb = sample.limb(b.side)
-    const end = b.kick ? limb.foot : limb.hand
+    // Follow the visible model in bike space, including the delayed
+    // free end of the simulated chain.
+    const limb = sample.limb(sample.side)
+    const end =
+      active.kind === 'chain' && b.chain
+        ? body.worldToLocal(b.chain.points[links].clone())
+        : limb.hand.clone().addScaledVector(limb.gripAxis, markerDistance)
     const dt = r.clock - previous
     const reset = previous < 0 || dt < 0 || dt > 0.14
     if (reset) last.copy(end)

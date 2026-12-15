@@ -2,7 +2,7 @@ import { Vector3 as V } from 'three'
 import { at, grade, heading, locate } from './road.ts'
 import { floorHeight } from './physics.ts'
 import { riderFrame } from './contact.ts'
-import { pose } from './motion.ts'
+import { pose, carryingSide } from './motion.ts'
 import type { Bike } from './race.ts'
 
 export const linkPitch = 0.084
@@ -20,15 +20,34 @@ export class HangingChain {
   points = Array.from({ length: links + 1 }, () => new V())
   private previous = this.points.map(() => new V())
   private ready = false
-  update(b: Bike, clock: number, dt: number) {
+  private lastOffset = new V()
+  private lastSound = -1
+  rattle(clock: number, dt: number) {
+    const offset = delta.subVectors(this.points[links], this.points[0])
+    const change = offset.distanceTo(this.lastOffset) / dt
+    this.lastOffset.copy(offset)
+    if (change < 1.35 || clock - this.lastSound < 0.29) return false
+    this.lastSound = clock
+    return true
+  }
+  update(b: Bike, clock: number, dt: number, other?: Bike) {
     const frame = riderFrame(b)
     const sample = pose(b, clock, false)
-    const anchor = frame.world(sample.limb(1).hand)
+    const anchor = frame.world(sample.limb(sample.side).hand)
     const avoid = [
       frame.world(sample.hips),
       frame.world(sample.shoulders),
       frame.world(new V(0, 0.76, 0.04)),
     ]
+    if (other && !other.fall && Math.abs(b.s - other.s) < 2) {
+      const otherFrame = riderFrame(other),
+        otherPose = pose(other, clock, false)
+      avoid.push(
+        otherFrame.world(otherPose.shoulders),
+        otherFrame.world(otherPose.head),
+        otherFrame.world(otherPose.hips),
+      )
+    }
     this.follow(anchor, b.s, b.x, dt, avoid, motion(b))
   }
   follow(anchor: V, s: number, x: number, dt: number, avoid: V[], initial?: V) {
@@ -110,7 +129,7 @@ export class LooseGear {
   constructor(b: Bike, time: number) {
     this.at = time
     this.chain = b.gear?.kind === 'chain' ? b.chain : null
-    this.position = riderFrame(b).world(pose(b, time, false).limb(1).hand)
+    this.position = riderFrame(b).world(pose(b, time, false).limb(carryingSide(b)).hand)
     this.velocity = motion(b)
   }
   advance(item: { s: number; x: number }, dt: number, distance: number) {

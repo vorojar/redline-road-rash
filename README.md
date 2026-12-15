@@ -2,13 +2,13 @@
 
 **[Play in your browser](https://vorojar.github.io/redline-road-rash/)**
 
-Race three other riders along 3.6 km of coastal road. In Assisted mode, your bike accelerates and follows the bends automatically. Change lanes to pull alongside a rival, then punch or kick. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
+Race three other riders along 3.6 km of coastal road. In Assisted mode, your bike accelerates and follows the bends automatically. Change lanes to pull alongside a rival, then tap Attack. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
 
 Finish first for the gold cup or second for the silver cup. Each cup has its own confetti and music. Mute sound from the menu or results screen. With reduced motion enabled on your device, trophies stay still and confetti is off.
 
 ## Gear
 
-Ride through a colored ring to equip a handheld bonus. Orange (Wooden Club) refills boost on contact, blue (Iron Bar) reduces balance loss, and purple (Iron Chain) speeds recovery and extends combos. Each bonus has three charges. Punches and kicks still determine contact.
+Ride through a colored ring to equip a handheld bonus. Orange (Wooden Club) refills boost on contact, blue (Iron Bar) reduces balance loss, and purple (Iron Chain) speeds recovery and extends combos. Each bonus has three charges. Attack automatically selects Sweep, Drive or Whirl for the equipped gear. Each move has its own animation and audio for movement and contact. Without gear, the same button punches or kicks.
 
 Rivals can collect gear too. A perfect block swaps gear. A knockout can transfer gear to an empty slot. Dropped gear keeps its remaining charges and can be recovered. The chain follows the glove with a fixed-step simulation. Road rings and pickups are arcade effects.
 
@@ -17,7 +17,7 @@ Rivals can collect gear too. A perfect block swaps gear. A knockout can transfer
 | Action | Keyboard | Gamepad | Phone or tablet in landscape |
 | --- | --- | --- | --- |
 | Start or race again | Enter | Start | Start Race or Race Again |
-| Punch or kick | Space or J | A | Fist |
+| Attack | Space or J | A | Fist |
 | Block | K or E | LB | Shield |
 | Change lanes | A / D or ← / → | Left stick or D-pad | Left and right arrows |
 | Boost | Shift | RB | Lightning bolt |

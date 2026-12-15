@@ -23,8 +23,54 @@ const weight = clip([-0.46, 0], [0.035, -0.35], [0.155, 1], [0.27, 0.92], [0.46,
 const cock = clip([-0.46, 0], [-0.13, 0.45], [0.078, 1], [0.188, 0])
 const jab = clip([0.066, 0], [0.15, 0.29], [0.224, 1], [0.248, 1], [0.347, 0.28], [0.5, 0])
 const chamber = clip([0, 0], [0.12, 1], [0.19, 0.8], [0.238, 0], [0.36, 0.82], [0.5, 0])
-// Vary anticipation and recovery, keeping the common contact pose intact.
-const coil = clip([-0.46, 0], [0.038, 0.5], [0.114, 1], [0.175, 0], [0.29, 0], [0.373, -0.65], [0.5, 0])
+// Three arcade animation curves on the same 500 ms clock. The common
+// contact beat preserves the original timing of blocks and counters.
+const moves = {
+  wood: {
+    rise: clip([0, 0], [0.108, 0.245], [0.224, 0], [0.315, -0.157], [0.5, 0]),
+    reach: clip([0, 0], [0.093, 0.11], [0.22, 1], [0.258, 1], [0.38, 0.16], [0.5, 0]),
+    turn: clip([0, 0], [0.08, -0.19], [0.224, 0], [0.305, 0.26], [0.5, 0]),
+    roll: clip([0, 0], [0.1, -0.53], [0.254, 0.96], [0.322, 1.22], [0.5, 0]),
+    depth: clip([0, 0], [0.091, -0.085], [0.224, 0], [0.32, 0.115], [0.5, 0]),
+  },
+  iron: {
+    rise: clip([0, 0], [0.132, -0.119], [0.224, 0], [0.36, 0.088], [0.5, 0]),
+    reach: clip([0, 0], [0.128, 0.08], [0.224, 1], [0.285, 1], [0.423, 0.28], [0.5, 0]),
+    turn: clip([0, 0], [0.118, -0.26], [0.224, 0], [0.349, 0.34], [0.5, 0]),
+    roll: clip([0, 0], [0.13, 0.22], [0.226, 1.32], [0.35, 1.16], [0.5, 0]),
+    depth: clip([0, 0], [0.107, -0.26], [0.224, 0], [0.311, 0.215], [0.5, 0]),
+  },
+  chain: {
+    rise: clip(
+      [0, 0],
+      [0.085, 0.055],
+      [0.138, -0.13],
+      [0.224, 0],
+      [0.295, 0.259],
+      [0.415, 0.04],
+      [0.5, 0],
+    ),
+    reach: clip([0, 0], [0.117, 0.24], [0.2, 1], [0.246, 1], [0.314, 0.36], [0.5, 0]),
+    turn: clip([0, 0], [0.075, 0.18], [0.15, -0.18], [0.224, 0], [0.285, 0.18], [0.473, 0]),
+    roll: clip([0, 0], [0.105, 0.55], [0.23, 1], [0.34, -0.16], [0.5, 0]),
+    depth: clip([0, 0], [0.081, 0.215], [0.165, -0.156], [0.224, 0], [0.295, 0.093], [0.5, 0]),
+  },
+}
+
+// Geometry shared by the handheld mesh, the trail and the arcade hitbox.
+export const propScale = 0.74
+export const gripOffset = 0.326
+export const markerDistance = (gripOffset + 0.407) * propScale
+export const handoffDuration = 0.16
+export function heldGear(b: Bike) {
+  // Let the last charge finish its visible follow-through. A crash,
+  // theft or interruption immediately releases the previous prop.
+  if (b.swing > 0 && b.swingGear && (b.gear || b.swingGear.charges === 0)) return b.swingGear
+  return b.gear
+}
+export function carryingSide(b: Bike) {
+  return b.passLeft > handoffDuration / 2 ? -b.gripSide : b.gripSide
+}
 const heel = clip([0.118, 0], [0.167, 0.28], [0.223, 1], [0.268, 1], [0.398, 0])
 const torso = clip([-0.46, 0], [0.063, -0.42], [0.197, 1], [0.267, 0.96], [0.423, -0.095], [0.5, 0])
 const stagger = clip([0, 0], [0.16, 0.16], [0.31, 0.72], [0.4, 1], [0.47, 0])
@@ -57,7 +103,7 @@ export function animate(b: Bike, dt: number) {
   a.back = blend(a.back, b.v < -0.08 ? 1 : 0, 11)
   a.foot = blend(a.foot, plant(b.v), b.v > 2 ? 11 : 21)
   a.brace = blend(a.brace, b.braking ? unit(b.v / 6) : 0, 15)
-  a.carry = blend(a.carry, b.gear ? 1 : 0, 21)
+  a.carry = blend(a.carry, heldGear(b) ? 1 : 0, 21)
   a.guard = blend(a.guard, b.guard > 0 ? 1 : 0, b.hit ? 32 : 24)
   a.hang = blend(a.hang, (-b.tilt * 0.83 + b.steer * 0.23) * unit(abs(b.v) / 8), 9)
   a.crouch = blend(a.crouch, unit(crouch(b.v) - b.pitch * 2.5 - 0.23 * a.guard), 7)
@@ -66,15 +112,23 @@ export function animate(b: Bike, dt: number) {
 
 const up = new V(0, 1, 0)
 export function pose(b: Bike, time: number, winning: boolean) {
-  const a = b.posture,
-    phase = 0.5 - b.swing
-  const wind = b.swing > 0 ? cock(phase) : 0,
-    extension = b.kick ? heel(phase) : jab(phase),
-    transfer = weight(phase),
-    rotation = torso(phase)
-  const flair = b.swing > 0 ? coil(phase) : 0
-  const spring = b.swingGear?.kind === 'wood' ? flair : 0
-  const snapBack = b.swingGear?.kind === 'chain' ? flair : 0
+  const a = b.posture
+  const equipped = heldGear(b)
+  const move = b.swing > 0 && b.swingGear && equipped === b.swingGear ? moves[b.swingGear.kind] : null
+  // On contact, stop the outward curve at the actual contact frame.
+  // Ease back to the riding pose. A miss follows the complete clip.
+  const stopped = move && b.landed && b.remainingAtContact > 0
+  const phase = 0.5 - (stopped ? b.remainingAtContact : b.swing)
+  const u = stopped ? unit(1 - b.swing / b.remainingAtContact) : 0
+  const weightLeft = (1 - u) ** 2
+  const side = carryingSide(b)
+  const pass = 0.5 - 0.5 * cos((2 * PI * b.passLeft) / handoffDuration)
+  const rise = move ? move.rise(phase) * weightLeft : 0
+  const turn = move ? move.turn(phase) * weightLeft : 0
+  const wind = b.swing > 0 ? cock(phase) * weightLeft : 0,
+    extension = move ? move.reach(phase) * weightLeft : b.kick ? heel(phase) : jab(phase),
+    transfer = weight(phase) * weightLeft,
+    rotation = torso(phase) * weightLeft
   const shield = b.gear?.kind === 'iron' ? a.guard : 0
   const recoil = stagger(b.hit),
     whiplash = snap(b.hit) * (b.zone === 'head' ? 1.3 : b.zone === 'lower' ? 0.48 : 1),
@@ -85,21 +139,21 @@ export function pose(b: Bike, time: number, winning: boolean) {
   const inside = a.hang,
     low = a.crouch - 0.36 * victory
   const stride = a.step
-  const move = a.back * sin(stride * PI * 2)
+  const strideShift = a.back * sin(stride * PI * 2)
   const hips = new V(
     b.side * transfer * (b.kick ? 0.137 : 0.079) +
       b.hurtSide * recoil * (b.zone === 'lower' ? 0.103 : 0.034) +
       inside * 0.145 -
       0.05 * a.foot * (1 - a.back) +
-      move * 0.026,
-    0.937 + 0.033 * transfer - 0.025 * a.foot + 0.065 * mount + 0.013 * abs(move),
+      strideShift * 0.026,
+    0.937 + 0.033 * transfer - 0.025 * a.foot + 0.065 * mount + 0.013 * abs(strideShift),
     0.286 + low * 0.058 - 0.048 * a.brace + 0.03 * mount,
   )
   const twist =
     b.side * rotation * (b.kick ? -0.39 : 0.37) +
     b.hurtSide * (b.zone === 'lower' ? -0.32 : 0.51) * recoil +
     b.guardSide * (0.33 * a.guard + 0.1 * shield) +
-    b.side * (0.17 * snapBack - 0.11 * spring) -
+    b.side * turn -
     0.13 * inside -
     0.35 * a.back
   const shoulders = new V(
@@ -110,8 +164,7 @@ export function pose(b: Bike, time: number, winning: boolean) {
     1.38 +
       0.04 * a.foot +
       0.045 * a.brace +
-      0.059 * spring -
-      0.046 * snapBack -
+      0.32 * rise -
       0.172 * low +
       breath -
       0.09 * recoil +
@@ -145,18 +198,19 @@ export function pose(b: Bike, time: number, winning: boolean) {
   function limb(k: number) {
     const start = shoulders.clone().add(new V(k * 0.206, -0.025, 0).applyAxisAngle(up, twist))
     const hand = new V(k * 0.308, 0, 0.122).applyAxisAngle(up, -b.fork).add(new V(0, 1.256, -0.43))
-    // Carry with the right glove. The other glove stays on its original
-    // target. Blend in and out of the pose on collection or depletion.
-    if (k === 1 && a.carry > 0) {
-      const grip = start.clone().add(new V(0.329, 0.095 + 0.038 * a.brace, -0.235))
+    // Both wrists converge in front of the torso on a side change.
+    if (k === side && a.carry > 0) {
+      const grip = start.clone().add(new V(k * 0.329, 0.095 + 0.038 * a.brace, -0.235))
       hand.lerp(grip, a.carry * (0.36 + 0.64 * unit(abs(b.v) / 14)))
     }
     if (k === b.side && !b.kick) {
       hand.lerp(start.clone().add(new V(k * 0.105, 0.159, -0.14)), wind)
-      hand.y += 0.082 * spring - 0.08 * snapBack
-      hand.z += 0.145 * snapBack
       const direction = b.aim ? b.aim.clone().sub(start) : new V(k, 0.12, -0.1)
       hand.lerp(start.clone().add(direction.setLength(0.59)), extension)
+      if (move) {
+        hand.y += rise
+        hand.z += move.depth(phase) * weightLeft
+      }
     }
     if (k === b.guardSide)
       hand.lerp(
@@ -165,6 +219,7 @@ export function pose(b: Bike, time: number, winning: boolean) {
       )
     hand.lerp(start.clone().add(new V(k * 0.4, 0.012, -0.109)), recoil * 0.79)
     if (k < 0) hand.lerp(start.clone().add(new V(-0.16, 0.52, 0.084)), victory)
+    if (pass > 0) hand.lerp(shoulders.clone().add(new V(0, 0.034, -0.355)), pass)
     hand.sub(start).clampLength(0.1, 0.59).add(start)
     const thigh = hips.clone().add(new V(k * 0.13, 0, -k * inside * 0.028))
     const foot = new V(k * 0.306, 0.452, 0.258)
@@ -178,8 +233,6 @@ export function pose(b: Bike, time: number, winning: boolean) {
     foot.lerp(ground, max(k < 0 ? a.foot : a.back, mount * 0.76))
     if (k === b.side && b.kick) {
       foot.lerp(thigh.clone().add(new V(k * 0.32, -0.13, -0.22)), chamber(phase))
-      foot.y += 0.11 * spring + 0.065 * snapBack
-      foot.z += 0.18 * snapBack
       const direction = b.aim ? b.aim.clone().sub(thigh) : new V(k, 0.03, -0.14)
       foot.lerp(thigh.clone().add(direction.setLength(0.845)), extension)
     }
@@ -196,18 +249,17 @@ export function pose(b: Bike, time: number, winning: boolean) {
       -0.1 + (b.kick && k === b.side ? chamber(phase) * 0.92 : 0),
       -1,
     )
-    const holding = k === 1 && !!b.gear
+    const holding = k === side && !!equipped
     const gripAxis = new V(-k, 0, 0)
     if (holding) {
-      const elbow = bend(start, hand, 0.312, 0.281, armPole)
-      const arm = hand.clone().sub(elbow).normalize()
-      gripAxis.set(0.58, 1, 0.14).projectOnPlane(arm)
-      if (gripAxis.lengthSq() < 0.01) gripAxis.set(0, 0, 1).projectOnPlane(arm)
-      gripAxis.normalize()
+      // Continuous orientation through the transfer. No Euler wrapping
+      // or sign flip as the forearm passes through vertical.
+      const roll = (0.53 + (move ? move.roll(phase) * weightLeft : 0)) * (1 - pass)
+      gripAxis.set(k * sin(roll), cos(roll), 0.14 + turn).normalize()
     }
     return { start, hand, armPole, thigh, foot, kneePole, gripAxis, holding }
   }
-  return { hips, shoulders, neck, head, look, twist, extension, limb }
+  return { hips, shoulders, neck, head, look, twist, extension, limb, side }
 }
 // Analytic two-link IK with an explicit bend plane and a singularity fallback.
 export function bend(a: V, b: V, r: number, t: number, pole: V) {

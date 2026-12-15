@@ -26,6 +26,9 @@ test('two bikes inside the old range can be out of reach on either side', () => 
 test('punch and kick make distinct contact flashes, sound and hit pauses', () => {
   const r = new Sprint(true, 200)
   r.start()
+  // Exercise unarmed combos in isolation. An equipped move replaces a kick.
+  r.gear.items=[]
+  for(const rival of r.pack)rival.gear=null
   const strikes = []
   for (let i = 0; i < 1800 && r.phase !== 'finish'; i++) {
     const count = r.hits

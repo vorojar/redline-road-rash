@@ -27,11 +27,10 @@ const assisted = !params.has('manual')
 document.body.classList.toggle('assisted', assisted)
 if (assisted) {
   document.querySelector('.touchTip')!.textContent =
-    'Steer to change lanes · Tap the fist twice to punch and kick'
+    'Steer to change lanes · Tap the fist to attack with your gear'
   $('padKeys').textContent =
-    'A Punch / Kick · LB Block · LS Change lanes · RB Boost · LT Brake · Start to pause'
+    'A Attack · LB Block · LS Change lanes · RB Boost · LT Brake · Start to pause'
   document.querySelector('.route')!.lastChild!.textContent = 'Assisted'
-  document.querySelector('[data-input="attack"]')!.setAttribute('aria-label', 'Punch / Kick')
 }
 const guide = setupGuide()
 const audio = new Sound()

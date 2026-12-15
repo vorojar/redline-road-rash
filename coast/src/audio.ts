@@ -1,3 +1,4 @@
+import { kinds, type Kind } from './gear.ts'
 import { gearSound, isGearCue } from './gear-sound.ts'
 import { resultFor, type Cup } from './results.ts'
 import { fanfare } from './fanfare.ts'
@@ -56,6 +57,8 @@ export class Sound {
       'crash',
       'hit_1',
       'swing',
+      ...kinds.flatMap((kind) => ['move-' + kind, 'hit-' + kind]),
+      'chain-tick',
       'shift',
     ]) {
       void fetch('./audio/' + key + '.mp3')
@@ -122,9 +125,22 @@ export class Sound {
     }
     src.start()
   }
+  private lastRattle = 0
   private signal(key: Cue) {
     const a = this.engine
     if (!a || !this.bus) return
+    if (key === 'chain-tick') {
+      this.lastRattle = (this.lastRattle + 1) % 3
+      this.oneShot(key, 0.22, 0.91 + this.lastRattle * 0.09)
+      return
+    }
+    if (key.startsWith('move-') || key.startsWith('hit-')) {
+      const hit = key.startsWith('hit-')
+      const kind = key.split('-')[1] as Kind
+      if (this.clips.has(key)) this.oneShot(key, hit ? 1.25 : 0.84, 1)
+      else this.signal(kind) // First action while the short recording is decoding.
+      return
+    }
     if (isGearCue(key)) {
       if (!this.clips.has(key)) {
         const { rate, samples } = gearSound(key)
@@ -132,7 +148,7 @@ export class Sound {
         clip.getChannelData(0).set(samples)
         this.clips.set(key, clip)
       }
-      this.oneShot(key, 1, 1)
+      this.oneShot(key, key === 'iron' ? 0.53 : 1, 1)
       return
     }
     if (['beep', 'go', 'finish'].includes(key)) {

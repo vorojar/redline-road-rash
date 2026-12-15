@@ -273,3 +273,88 @@ test('release preserves chain motion and constraints through the first bounce', 
   assert.ok(item.s > 106)
   r.dispose()
 })
+
+for (const kind of kinds) {
+  test(
+    kind + ' uses one attack input, changes hands continuously and reports one contact on either side',
+    () => {
+      for (const side of [-1, 1]) {
+        const r = new Sprint()
+        try {
+          r.start()
+          r.gear.items = []
+          for (let i = 0; i < 270; i++) r.tick(STEP, control())
+          const b = r.you
+          b.gear = freshGear(kind)
+          b.posture.carry = 1
+          r.combo = 1
+          r.comboLife = 1
+          Object.assign(r.pack[0], { x: b.x + side * 1.2, s: 0.4, gear: null })
+          let wrist, extension
+          for (let i = 0; i < 54; i++) {
+            r.tick(STEP, { ...control(), attack: i === 0 })
+            const sample = pose(b, r.clock, false)
+            const limb = sample.limb(sample.side)
+            assert.equal(b.kick, false)
+            assert.equal(limb.holding, true)
+            if (wrist) assert.ok(limb.hand.distanceTo(wrist) < 0.15)
+            wrist = limb.hand
+            assert.ok(Math.abs(limb.gripAxis.length() - 1) < 1e-7)
+            if (b.chain) assert.ok(b.chain.points[0].distanceTo(riderFrame(b).world(wrist)) < 1e-7)
+            if (b.landed) {
+              if (extension !== undefined) assert.ok(sample.extension <= extension)
+              extension = sample.extension
+            }
+          }
+          assert.equal(b.gripSide, side)
+          assert.equal(r.hits, 1)
+          assert.equal(r.burst.effect, kind)
+          assert.deepEqual(
+            r.events.filter(
+              (c) =>
+                c.startsWith('hit-') ||
+                c.startsWith('move-') ||
+                ['swish', 'impact', 'kick'].includes(c),
+            ),
+            ['move-' + kind, 'hit-' + kind],
+          )
+        } finally {
+          r.dispose()
+        }
+      }
+    },
+  )
+
+  test(kind + ' misses play only the move sound and preserve all charges', () => {
+    const r = new Sprint()
+    try {
+      r.start()
+      for (let i = 0; i < 270; i++) r.tick(STEP, control())
+      r.you.gear = freshGear(kind)
+      for (const b of r.pack) b.s += 15
+      for (let i = 0; i < 63; i++) r.tick(STEP, { ...control(), attack: i === 0 })
+      assert.equal(r.events.filter((c) => c === 'move-' + kind).length, 1)
+      assert.equal(
+        r.events.some((c) => c.startsWith('hit-')),
+        false,
+      )
+      assert.equal(r.hits, 0)
+      assert.equal(r.you.gear.charges, capacity)
+    } finally {
+      r.dispose()
+    }
+  })
+}
+
+test('chain movement sound follows relative motion, ignores steady translation and limits repeats', () => {
+  const chain = new HangingChain()
+  const tip = chain.points.at(-1)
+  tip.x = 0.2
+  assert.equal(chain.rattle(1, STEP), true)
+  for (const p of chain.points) p.z += 0.3
+  assert.equal(chain.rattle(1.4, STEP), false)
+  tip.x = 0.3
+  assert.equal(chain.rattle(1.5, STEP), true)
+  tip.x = 0.38
+  assert.equal(chain.rattle(1.56, STEP), false)
+})

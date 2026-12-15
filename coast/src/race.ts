@@ -1,10 +1,10 @@
 import { HangingChain } from './gear-motion.ts'
-import { GearRace, freshGear, type Gear, type GearCue, type Kind } from './gear.ts'
+import { GearRace, freshGear, gearInfo, type Gear, type GearCue, type Kind } from './gear.ts'
 import { pace, boostSpeed } from './powertrain.ts'
 import { strikeContact } from './contact.ts'
 import type { Vector3 } from 'three'
 import { assistedRide } from './assist.ts'
-import { stance, animate, pose } from './motion.ts'
+import { stance, animate, pose, handoffDuration, heldGear } from './motion.ts'
 import { Circuit, type Hit, type Car } from './physics.ts'
 import { ride } from './drive.ts'
 import { at, wrap, locate, elevation } from './road.ts'
@@ -28,6 +28,9 @@ export const control = () => ({
 export type Controls = ReturnType<typeof control>
 export type Cue =
   | GearCue
+  | `move-${Kind}`
+  | `hit-${Kind}`
+  | 'chain-tick'
   | 'beep'
   | 'go'
   | 'swish'
@@ -46,6 +49,8 @@ const bike = (s: number, x: number, kind?: Kind) => ({
   gear: kind ? freshGear(kind) : null,
   acquired: -10,
   chain: null as HangingChain | null,
+  gripSide: 1,
+  passLeft: 0,
   swingGear: null as Gear | null,
   rush: 0,
   s,
@@ -74,6 +79,7 @@ const bike = (s: number, x: number, kind?: Kind) => ({
   shove: 0,
   swing: 0,
   landed: false,
+  remainingAtContact: 0,
   aim: null as Vector3 | null,
   zone: 'upper' as 'upper' | 'lower' | 'head',
   kick: false,
@@ -98,6 +104,19 @@ const inPlay = (b: Bike) => !b.fall && b.finish === Infinity && b.invulnerable <
 const attackTime = 0.5
 const contact = 0.276
 const windup = 0.46
+function beginMove(b: Bike, side: number, delay: number, kick: boolean) {
+  b.side = side
+  b.aim = null
+  b.landed = false
+  b.remainingAtContact = 0
+  b.swingGear = b.gear
+  b.kick = !b.swingGear && kick
+  b.swing = attackTime + delay
+  if (b.swingGear && b.gripSide !== side) {
+    b.gripSide = side
+    b.passLeft = handoffDuration
+  }
+}
 
 export class Sprint {
   assisted: boolean
@@ -446,12 +465,19 @@ export class Sprint {
     const hit = strikeContact(b, target, this.clock)
     if (!hit) return
     b.landed = true
+    b.remainingAtContact = b.swing
     const playerStrike = this.assisted && b === this.you
     const blocked = target.guard > 0 && target.guardSide === -dir
     const perfect = blocked && target.guard < 0.24
     const { s, x } = locate(hit.point, target.s)
     this.sparks(s, x, hit.point.y - elevation(s), dir)
-    this.hitStop = blocked ? 0.024 : b.kick ? 0.073 : 0.048
+    this.hitStop = blocked
+      ? 0.024
+      : b.swingGear
+        ? gearInfo[b.swingGear.kind].pause
+        : b.kick
+          ? 0.073
+          : 0.048
     this.impactAt = this.clock
     this.impactSide = dir * (blocked ? 0.36 : b.kick ? 1 : 0.73)
     target.zone = hit.zone
@@ -487,15 +513,20 @@ export class Sprint {
     )
     target.v *= counter ? 0.53 : playerStrike && !b.kick ? 0.97 : 0.89
     this.shake = 0.46
-    this.events.push(b.kick ? 'kick' : 'impact')
+    this.events.push(b.swingGear ? `hit-${b.swingGear.kind}` : b.kick ? 'kick' : 'impact')
     if (b === this.you) {
       this.hits++
       this.fuel = Math.min(1, this.fuel + 0.11)
       this.combo = this.comboLife > 0 ? this.combo + 1 : 1
       this.comboLife = bonus.chain ? 2.65 : 1.45
       this.notify(
-        (counter ? 'Counter' : b.kick ? 'Kick' : 'Punch') +
-          (this.combo > 1 ? ' · ' + this.combo + '-hit combo' : ' landed'),
+        (counter
+          ? 'Counter'
+          : b.swingGear
+            ? gearInfo[b.swingGear.kind].name
+            : b.kick
+              ? 'Kick'
+              : 'Punch') + (this.combo > 1 ? ' · ' + this.combo + '-hit combo' : ' landed'),
       )
       this.shake = b.kick ? 0.75 : 0.54
     } else {
@@ -647,16 +678,18 @@ export class Sprint {
       p.hit <= 0
     ) {
       this.buffer = 0
-      p.kick = this.assisted && (p.counter > 0 || (this.comboLife > 0 && this.combo % 2 === 1))
       const target = this.nearest
       this.swingTarget = target
-      p.side = target ? Math.sign(target.x - p.x) : Math.sign(c.steer) || -1
-      p.landed = false
-      p.aim = null
-      p.swingGear = p.gear
-      p.swing = attackTime
+      const side =
+        (target ? Math.sign(target.x - p.x) : Math.sign(c.steer)) || (p.gear ? p.gripSide : -1)
+      beginMove(
+        p,
+        side,
+        0,
+        this.assisted && (p.counter > 0 || (this.comboLife > 0 && this.combo % 2 === 1)),
+      )
       p.cool = 0.55
-      this.events.push('swish')
+      this.events.push(p.swingGear ? `move-${p.swingGear.kind}` : 'swish')
     }
     this.lastAttack = c.attack
     if (inPlay(p))
@@ -673,12 +706,7 @@ export class Sprint {
           b.hit <= 0 &&
           !b.guard
         ) {
-          b.aim = null
-          b.landed = false
-          b.swingGear = b.gear
-          b.kick = i === 2 && b.s > 200
-          b.swing = attackTime + windup
-          b.side = -side
+          beginMove(b, -side, windup, i === 2 && b.s > 200)
           b.cool = 2.35 + i * 0.42
         }
         if (b === this.swingTarget) this.fight(p, b)
@@ -686,11 +714,23 @@ export class Sprint {
         if (p.fall) break
       }
     for (const b of riders) {
-      if (!b.landed || this.clock !== this.impactAt) b.swing = approach(b.swing, dt)
+      if (b !== p && b.swingGear && b.swing > attackTime && b.swing - dt <= attackTime)
+        this.events.push(`move-${b.swingGear.kind}`)
+      if (!b.landed || this.clock !== this.impactAt) {
+        b.swing = approach(b.swing, dt)
+        b.passLeft = approach(b.passLeft, dt)
+      }
       if (!b.fall) animate(b, dt)
-      if (!b.fall && b.gear?.kind === 'chain') {
+      if (!b.fall && heldGear(b)?.kind === 'chain') {
         b.chain ??= new HangingChain()
-        b.chain.update(b, this.clock, dt)
+        b.chain.update(b, this.clock, dt, b.swing > 0 ? (b === p ? this.swingTarget : p) : undefined)
+        if (
+          b === p &&
+          b.chain.rattle(this.clock, dt) &&
+          b.swing === 0 &&
+          this.clock - b.acquired > 0.22
+        )
+          this.events.push('chain-tick')
       } else b.chain = null
     }
     if (p.s >= this.distance && old < this.distance && !p.fall && Math.abs(p.x) < 5.7) {

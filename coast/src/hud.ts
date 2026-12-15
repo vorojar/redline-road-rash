@@ -144,7 +144,7 @@ export function gauges(r: Sprint, inputs: Inputs) {
     ? guard + (threat.gear ? ' Block to steal' : ' Block')
     : p.counter > 0
       ? strike + ' Counter'
-      : strike + (nextKick ? ' Kick' : ' Attack')
+      : strike + (p.gear ? ' ' + gearInfo[p.gear.kind].action : nextKick ? ' Kick' : ' Attack')
   const combat = el('combat')
   combat.hidden = !r.assisted || !racing
   combat.textContent = `Hits ${r.hits}   ·   KOs ${r.knockouts}`

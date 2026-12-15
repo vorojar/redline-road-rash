@@ -6,18 +6,24 @@ export type Kind = (typeof kinds)[number]
 export type Gear = { kind: Kind; charges: number }
 export const gearInfo = {
   wood: {
+    action: 'Sweep',
+    pause: 0.058,
     name: 'Wooden Club',
     color: '#ffad36',
     perk: 'Boost on hit',
     help: 'Land a hit to refill your boost meter.',
   },
   iron: {
+    action: 'Drive',
+    pause: 0.076,
     name: 'Iron Bar',
     color: '#60eaff',
     perk: 'Impact shield',
     help: 'Lose less balance when a rival hits you.',
   },
   chain: {
+    action: 'Whirl',
+    pause: 0.042,
     name: 'Iron Chain',
     color: '#d097ff',
     perk: 'Fast combos',
@@ -115,7 +121,7 @@ export class GearRace {
   bonus(r: Sprint, b: Bike, target: Bike) {
     const item = b.gear
     const armor = target.gear?.kind === 'iron' && b.counter <= 0
-    let effect: Kind | null = null
+    let effect: Kind | null = b.swingGear?.kind ?? null
     if (item && item === b.swingGear && item.kind !== 'iron') {
       effect = item.kind
       if (item.kind === 'wood') {
@@ -125,7 +131,6 @@ export class GearRace {
         b.cool *= 0.55
       }
       this.spend(r, b)
-      r.events.push(item.kind)
     }
     if (armor) {
       effect = 'iron'
