@@ -196,7 +196,24 @@ async function init() {
     forceWebGL: params.has('gl'),
     powerPreference: 'high-performance',
   })
-  await renderer.init()
+  // Some adapters never settle their request, so Three cannot catch an error.
+  // A fresh canvas is needed once WebGPU has claimed the old context.
+  const retryWithGL = () => {
+    const url = new URL(location.href)
+    url.searchParams.set('gl', '1')
+    location.replace(url)
+  }
+  const timeout = params.has('gl') ? undefined : window.setTimeout(retryWithGL, 6000)
+  try {
+    await renderer.init()
+  } catch (error) {
+    if (params.has('gl')) throw error
+    console.warn('WebGPU initialization failed, retrying in WebGL 2', error)
+    retryWithGL()
+    return
+  } finally {
+    window.clearTimeout(timeout)
+  }
   const gpu = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend
   $('track').dataset.backend = gpu ? 'WebGPU' : 'WebGL 2'
   const scene = new T.Scene(),
