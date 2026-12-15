@@ -1,4 +1,6 @@
-import { turns } from './track'
+import { onBridge, bridges, villages } from './layout'
+import { landmarks } from './landmarks'
+import { turns, seaLevel } from './track'
 import * as T from 'three/webgpu'
 import { texture, uv, vec3, smoothstep, positionWorld, uniform, vec2 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -130,8 +132,8 @@ export async function scenery(scene: T.Scene, low: boolean) {
       const u = i / 96,
         f = 0.462 - j * 0.0109
       const a = (u - 0.307) * 3.16 - 0.29,
-        r = 18 / Math.tan((0.473 - f) * 1.074)
-      waterPos.push(r * sin(a), -18, -r * cos(a))
+        r = -seaLevel / Math.tan((0.473 - f) * 1.074)
+      waterPos.push(r * sin(a), seaLevel, -r * cos(a))
       waterUV.push(u, f)
       if (i && j) {
         const k = j * 97 + i
@@ -332,12 +334,16 @@ export async function scenery(scene: T.Scene, low: boolean) {
     ids: number[] = []
   for (let i = 0; i <= endRoad + 25; i++) {
     const s = i - 25
-    const height = 13 + 6 * sin(s * 0.094) + 3 * cos(s * 0.16)
+    const bridgeClearance = Math.max(
+      ...bridges.map(([a, b]) => T.MathUtils.smoothstep(Math.min(s - a, b - s), -25, 0)),
+    )
+    const height = (13 + 6 * sin(s * 0.094) + 3 * cos(s * 0.16)) * (1 - bridgeClearance)
+    const retreat = setback(s) * 17.4 + bridgeClearance * 57
     for (let j = 0; j <= 24; j++) {
       const f = j / 24
       const x =
         6.2 +
-        setback(s) * 17.4 +
+        retreat +
         f * 10 +
         Math.sqrt(f) * (1.66 * sin(s * 0.44 + f * 6) + 1.2 * cos(s * 0.93) + rnd()) +
         2.1 * sin(s * 0.09) ** 2
@@ -402,7 +408,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   }
   mesh(mergeGeometries(grass), scrub)
   for (let s = -11; s < endRoad; s += 10 + rnd() * 12) {
-    if (inTown(s)) continue
+    if (inTown(s) || onBridge(s)) continue
     const size = 4 + rnd() * 6
     const base = at(s, 9.6 + rnd() * 2, size * 0.49 - 0.64)
     const plant = new T.PlaneGeometry(size * (1 + rnd() * 0.56), size).rotateY(
@@ -440,6 +446,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   let instance = 0
   for (let s = 287; s < endRoad; s += 4) {
     for (const side of [-1, 1]) {
+      if (onBridge(s) || (side === 1 && inTown(s))) continue
       transform.position.copy(at(s, side * (8.95 + rnd()), side < 0 ? -5.5 : 0))
       transform.rotation.y = rnd() * PI
       transform.scale.set(2.2 + rnd(), side < 0 ? 6.2 + rnd() : 1.3 + rnd() * 4, 3 + rnd())
@@ -581,7 +588,17 @@ export async function scenery(scene: T.Scene, low: boolean) {
     map: label('REDLINE', '#ffbc18', '#12151a', 5),
     side: T.DoubleSide,
   })
-  for (const s of [14, 72, 131, 186, 193, 202, 210]) {
+  for (const s of [
+    14,
+    72,
+    131,
+    186,
+    193,
+    202,
+    210,
+    ...villages.flatMap(([a, b]) => [a - 12, a - 4, b + 3]),
+    ...Array.from({ length: 13 }, (_, i) => 3494 + 8 * i),
+  ]) {
     for (const side of [-1, 1]) {
       box(s, side * 6, 2.13, 0.047, 4.26, 0.047, dark)
       const b = at(s, side * 6.31, 2.88)
@@ -625,14 +642,18 @@ export async function scenery(scene: T.Scene, low: boolean) {
       marker,
     )
   }
+  const updateDistricts = landmarks(scene, low)
   const wind = await street
   for (const [m, geos] of markings) mesh(mergeGeometries(geos), m, true)
   return (s: number, camera: T.Camera, time: number) => {
     clock.value = time
-    wind(time)
+    wind(time, s)
+    updateDistricts(s)
     dome.position.copy(camera.position)
     sea.position.copy(camera.position)
-    sea.scale.y = (camera.position.y + 18) / 18
+    // Scale all three axes about the eye so the sampled sea and sky meet
+    // at exactly the same angle even while cresting a hill.
+    sea.scale.setScalar(Math.max(0.001, (camera.position.y - seaLevel) / -seaLevel))
     beam.material.opacity = 0.56 + 0.43 * cos(time * 2)
     const target = at(s + 12)
     sun.target.position.copy(target)

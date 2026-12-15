@@ -1,3 +1,4 @@
+import { pace } from './powertrain.ts'
 import type { Bike, Controls, Sprint } from './race.ts'
 import { curvature, heading } from './track.ts'
 const { abs, sign, min, max, atan, atan2, exp, sin, cos } = Math
@@ -9,11 +10,12 @@ const blend = (v: number, t: number, k: number, dt: number) => v + (t - v) * (1 
 export function assistedRide(r: Sprint, c: Controls, dt: number) {
   const b = r.you
   const curve = curvature(b.s)
-  const upcoming = abs(curvature(b.s + b.v * 0.4))
-  const cap = min(31, Math.sqrt(10.3 / max(upcoming, 0.0001)))
   const boost = c.boost && !c.brake && !b.guard && b.stun <= 0 && r.fuel > 0
-  const target = c.brake ? 0 : cap + (boost ? 7 : 0) - (b.guard ? 1 : 0)
-  const acceleration = max(-19, min((target - b.v) * 3.2, boost ? 17 : 9.9))
+  const target = c.brake ? 0 : pace(b.s, b.v, boost) - (b.guard ? 1 : 0)
+  const acceleration = max(
+    -22,
+    min((target - b.v) * 3.2, b.s > 191 ? (boost ? 23 : 14) : boost ? 17 : 9.9),
+  )
   b.v = max(0, b.v + acceleration * dt)
   b.braking = acceleration < -2
   b.steer = blend(b.steer, c.steer, 17, dt)
@@ -74,7 +76,7 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
   b.slip = blend(b.slip, b.slide * b.steer * 0.24, 9, dt)
   b.rate = curve * b.v
   b.tilt = blend(b.tilt, clamp(-atan((curve * b.v * b.v) / 14) - sideways * 0.084, 0.82), 10, dt)
-  b.pitch = blend(b.pitch, -acceleration * 0.0033, 10, dt)
+  b.pitch = blend(b.pitch, clamp(-acceleration * 0.0033, 0.061), 10, dt)
   b.compression = blend(b.compression, -acceleration * 0.0015, 12, dt)
   b.fork = curve * 1.58 + sideways * 0.014
   return {

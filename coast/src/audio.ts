@@ -1,8 +1,15 @@
+import { revs } from './powertrain'
 import type { Cue, Sprint } from './race'
 export class Sound {
   engine?: AudioContext
   bus?: GainNode
   enabled = true
+  private gear = 0
+  private shiftingUntil = 0
+  private loaded = false
+  private nextPop = 0
+  private running = false
+  private others: { src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }[] = []
   private skid?: { gain: GainNode; band: BiquadFilterNode }
   clips = new Map<string, AudioBuffer>()
   loops = new Map<string, { src: AudioBufferSourceNode; volume: GainNode }>()
@@ -14,7 +21,13 @@ export class Sound {
     const audio = (this.engine = new AudioContext())
     const master = (this.bus = audio.createGain())
     master.gain.value = this.enabled ? 0.67 : 0
-    master.connect(audio.destination)
+    const limiter = audio.createDynamicsCompressor()
+    limiter.threshold.value = -13
+    limiter.ratio.value = 5
+    limiter.knee.value = 10
+    limiter.attack.value = 0.004
+    limiter.release.value = 0.135
+    master.connect(limiter).connect(audio.destination)
     const rubber = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
     const noise = rubber.getChannelData(0)
     for (let i = 0; i < noise.length; i++) noise[i] = 2 * Math.random() - 1
@@ -29,13 +42,39 @@ export class Sound {
     skid.connect(band).connect(gain).connect(master)
     skid.start()
     this.skid = { gain, band }
-    for (const key of ['phantom_idle', 'phantom_high', 'wind', 'crash', 'hit_1', 'swing', 'shift']) {
+    for (const key of [
+      'phantom_start',
+      'phantom_low',
+      'phantom_coast',
+      'phantom_pop',
+      'phantom_idle',
+      'phantom_high',
+      'wind',
+      'crash',
+      'hit_1',
+      'swing',
+      'shift',
+    ]) {
       void fetch('./audio/' + key + '.mp3')
         .then((r) => r.arrayBuffer())
         .then((b) => audio.decodeAudioData(b))
         .then((clip) => {
           this.clips.set(key, clip)
-          if (['phantom_idle', 'phantom_high', 'wind'].includes(key)) {
+          if (key === 'phantom_start' && this.running) this.oneShot(key, 0.48, 1)
+          if (key === 'phantom_low') {
+            for (let i = 0; i < 3; i++) {
+              const src = audio.createBufferSource(),
+                gain = audio.createGain(),
+                pan = audio.createStereoPanner()
+              gain.gain.value = 0
+              src.loop = true
+              src.buffer = clip
+              src.connect(pan).connect(gain).connect(master)
+              src.start(0, i * 0.61)
+              this.others.push({ src, gain, pan })
+            }
+          }
+          if (['phantom_idle', 'phantom_low', 'phantom_coast', 'phantom_high', 'wind'].includes(key)) {
             const src = audio.createBufferSource(),
               volume = audio.createGain()
             volume.gain.value = 0
@@ -52,6 +91,18 @@ export class Sound {
   toggle() {
     this.enabled = !this.enabled
     if (this.bus) this.bus.gain.value = this.enabled ? 0.67 : 0
+  }
+  private oneShot(key: string, level: number, rate: number) {
+    const clip = this.clips.get(key),
+      a = this.engine
+    if (!clip || !a || !this.bus) return
+    const source = a.createBufferSource(),
+      gain = a.createGain()
+    source.buffer = clip
+    source.playbackRate.value = rate
+    gain.gain.value = level
+    source.connect(gain).connect(this.bus)
+    source.start()
   }
   signal(key: Cue) {
     const a = this.engine
@@ -130,19 +181,73 @@ export class Sound {
       band.frequency.setTargetAtTime(550 + speed * 28 + r.you.slide * 380, a.currentTime, 0.04)
       gain.gain.setTargetAtTime(active ? slip * Math.min(0.97, speed / 19) : 0, a.currentTime, 0.055)
     }
-    const gear = Math.min(4, Math.floor(speed / 11))
+    const gear = r.you.posture.gear,
+      rpm = revs(speed, gear),
+      now = a.currentTime
+    const loaded = active && gas && r.phase === 'run'
+    if (r.phase === 'count' && !this.running) this.oneShot('phantom_start', 0.48, 1)
+    this.running = r.phase === 'count' || r.phase === 'run' || r.phase === 'pause'
+    if (active && gear !== this.gear && speed > 9) {
+      this.shiftingUntil = now + 0.098
+      this.oneShot('shift', 0.39, gear > this.gear ? 1.04 : 0.81)
+      if (gear < this.gear) this.oneShot('phantom_pop', 0.24, 1.16)
+    }
+    if (!loaded && active && this.loaded && speed > 22 && now > this.nextPop) {
+      this.oneShot('phantom_pop', 0.33, 0.87 + rpm * 0.22)
+      this.nextPop = now + 0.64
+    }
+    this.gear = gear
+    this.loaded = loaded
+    const cut = now < this.shiftingUntil ? 0.33 : 1
+    const throttle = loaded ? (r.boosting ? 1.12 : 1) : 0.2
+    const high = Math.max(0, Math.min(1, (rpm - 0.42) / 0.32))
+    const moving = Math.min(1, speed / 6)
+    const crowd = Math.min(1, (r.clock - r.impactAt) * 5 + 0.42)
+    this.others.forEach(({ src, gain, pan }, i) => {
+      const b = r.pack[i]
+      if (!b || b.fall || !active) {
+        gain.gain.setTargetAtTime(0, now, 0.035)
+        return
+      }
+      const dz = b.s - r.you.s,
+        dx = b.x - r.you.x
+      const approach = (r.you.v - b.v) * Math.sign(dz)
+      const pitch = 0.83 + i * 0.06 + revs(Math.abs(b.v), b.posture.gear) * 0.62
+      src.playbackRate.setTargetAtTime(
+        pitch * (1 + Math.max(-0.17, Math.min(0.17, approach / 225))),
+        now,
+        0.06,
+      )
+      gain.gain.setTargetAtTime((0.145 * crowd) / (1 + 0.06 * dz * dz + 0.09 * dx * dx), now, 0.055)
+      pan.pan.setTargetAtTime(Math.tanh(dx * 0.67), now, 0.055)
+    })
     for (const [k, loop] of this.loops) {
-      const rpm = (speed - gear * 7.7) / 19
-      const rate =
-        k === 'wind' ? 0.72 + speed / 71 : k === 'phantom_idle' ? 0.96 + rpm : 0.54 + rpm * 0.82
-      const level =
-        k === 'wind'
-          ? speed / 135
-          : k === 'phantom_idle'
-            ? 0.36 / (1 + speed * 0.16)
-            : (0.08 + Math.min(1, speed / 19) * 0.52) * (gas ? 1 : 0.36)
-      loop.src.playbackRate.setTargetAtTime(rate, a.currentTime, 0.067)
-      loop.volume.gain.setTargetAtTime(active ? level : 0, a.currentTime, 0.056)
+      let rate = 1,
+        level = 0
+      switch (k) {
+        case 'phantom_idle':
+          rate = 0.96 + 0.53 * moving
+          level = 0.4 * (1 - 0.94 * moving)
+          break
+        case 'phantom_low':
+          rate = 0.58 + 1.34 * rpm
+          level = (1 - 0.72 * high) * 0.55 * moving * throttle * cut
+          break
+        case 'phantom_high':
+          rate = 0.51 + rpm * 0.93
+          level = 0.6 * high * throttle * cut
+          break
+        case 'phantom_coast':
+          rate = 0.55 + rpm * 0.92
+          level = (loaded ? 0.045 : 0.38) * moving
+          break
+        case 'wind':
+          rate = 0.66 + speed / 78
+          level = 0.32 * (speed / 65) ** 1.55
+          break
+      }
+      loop.src.playbackRate.setTargetAtTime(rate, now, 0.05)
+      loop.volume.gain.setTargetAtTime(active ? level * crowd : 0, now, cut < 1 ? 0.013 : 0.048)
     }
     while (r.events.length) this.signal(r.events.shift()!)
   }

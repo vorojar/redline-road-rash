@@ -104,14 +104,10 @@ export function gauges(r: Sprint, inputs: Inputs) {
       (p.x > 7 && Math.abs(p.s - junction) < 4 ? '码头支路' : '返回赛道') +
       (inputs.touch ? ' · 复位' : inputs.gamepad ? ' · Y 复位' : ' · R 复位')
   }
-  el('hp').textContent = String(p.balance)
+  el('hp').textContent = String(Math.ceil(p.balance))
   el('state').classList.toggle('defend', p.guard > 0)
   el('state').classList.toggle('weak', p.balance <= 40)
-  el('gear').textContent = reverse
-    ? 'R'
-    : p.slide > 0.32
-      ? 'D'
-      : String(1 + Math.min(4, Math.floor(Math.abs(p.v) / 11)))
+  el('gear').textContent = reverse ? 'R' : p.slide > 0.32 ? 'D' : String(1 + p.posture.gear)
   bar('reserve', p.stamina)
   bar('balance', p.balance * 0.01)
   recover.hidden = !p.fall

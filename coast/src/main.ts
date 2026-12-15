@@ -31,7 +31,7 @@ const audio = new Sound()
 let race = new Sprint(assisted),
   peak = 0
 let ready = false
-const recordKey = assisted ? 'redline.coast3600.auto' : 'redline.coast3600.manual'
+const recordKey = assisted ? 'redline.coast3600.auto.v2' : 'redline.coast3600.manual.v2'
 let record = Infinity
 if (!practice)
   try {

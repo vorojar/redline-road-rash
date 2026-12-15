@@ -1,3 +1,4 @@
+import { gearFor } from './powertrain.ts'
 import type { Bike } from './race.ts'
 import { Vector3 as V } from 'three'
 const { min, max, abs, exp, sin, cos, PI } = Math
@@ -45,7 +46,7 @@ export const stance = () => ({
 export function animate(b: Bike, dt: number) {
   const a = b.posture
   const blend = (v: number, target: number, speed: number) => v + (target - v) * (1 - exp(-speed * dt))
-  const gear = Math.floor(max(0, b.v) / 11)
+  const gear = gearFor(max(0, b.v), a.gear)
   if (gear > a.gear) a.shift = 0
   a.gear = gear
   a.shift += dt

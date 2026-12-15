@@ -82,7 +82,7 @@ export class Circuit {
       const i = points.length / 3
       for (const x of [-10, 0, 6, 24]) points.push(...at(s, x).toArray())
       if (s > -21) for (let j = i; j < i + 3; j++) indices.push(j - 4, j - 3, j, j, j - 3, j + 1)
-      if (s >= 300) {
+      if (s >= 300 && !inTown(s - (s % 4)) && !inTown(s - (s % 4) + 3)) {
         if (s % 4 === 0) for (const side of [-1, 1]) section(s, side * 5.68, '护栏', 4)
         continue
       }

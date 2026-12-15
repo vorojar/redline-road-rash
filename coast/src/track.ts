@@ -40,6 +40,16 @@ export function curvature(s: number) {
   }
   return 0
 }
-export const grade = (s: number) => -0.014 - 0.047 * Math.cos(s * 0.036)
+// Keep the marina descent, then roll over successive headlands. The grade
+// is the derivative of the altitude used by both the road and the physics.
+export const seaLevel = -18
+const rolling = (s: number) => Math.max(0, s - 240) * 0.013
+export const elevation = (s: number) =>
+  -0.014 * Math.min(s, 240) -
+  (0.014 / 0.013) * Math.sin(rolling(s)) +
+  3.8 * (1 - Math.cos(rolling(s))) -
+  (0.047 / 0.036) * Math.sin(s * 0.036)
+export const grade = (s: number) =>
+  -0.014 * Math.cos(rolling(s)) + 0.0494 * Math.sin(rolling(s)) - 0.047 * Math.cos(0.036 * s)
 export const bendLimit = (c: (typeof turns)[number]) =>
   Math.sqrt((15 * 2 * (c.end - c.start)) / (Math.PI * Math.abs(c.angle)))

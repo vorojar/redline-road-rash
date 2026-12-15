@@ -6,6 +6,9 @@ import { label, light, yellowLight } from './paint'
 
 import {
   streets,
+  onBridge,
+  pennants,
+  LENGTH,
   junction,
   shopOffset,
   shops,
@@ -64,10 +67,46 @@ export async function harbor(scene: T.Scene, low: boolean) {
   const awnings = [solid(0xb02315), solid(0x0b6763), solid(0xe39729), solid(0x243846)]
   const lamp = new T.MeshBasicMaterial({ color: 0xffdc96, toneMapped: false })
   const batch = new Map<T.Material, T.BufferGeometry[]>()
+  // Build each high-detail shop and palm once. Only the transforms in the
+  // visible stretch of road are sent to the GPU as the player advances.
+  let prototype: Map<T.Material, T.BufferGeometry[]> | undefined
+  const activeModels: ((station: number) => void)[] = []
+  type Placement = { s: number; matrix: T.Matrix4 }
+  function place(s: number, x: number, h: number, angle: number, w: number, height: number, d: number) {
+    const matrix = new T.Matrix4().makeRotationY(angle).scale(new T.Vector3(w, height, d))
+    matrix.setPosition(at(s, x, h))
+    return { s, matrix }
+  }
+  function repeat(build: () => void, locations: Placement[]) {
+    prototype = new Map()
+    build()
+    const models: T.InstancedMesh[] = []
+    for (const [mat, parts] of prototype) {
+      const instance = new T.InstancedMesh(mergeGeometries(parts), mat, locations.length)
+      instance.frustumCulled = false
+      instance.castShadow = mat !== lamp && (!low || mat !== leaves)
+      instance.receiveShadow = true
+      instance.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      models.push(instance)
+      scene.add(instance)
+    }
+    prototype = undefined
+    activeModels.push((station) => {
+      const nearby = locations.filter((p) => p.s >= station - 145 && p.s <= station + (low ? 270 : 405))
+      for (const model of models) {
+        model.count = nearby.length
+        model.visible = model.count > 0
+        nearby.forEach((p, i) => model.setMatrixAt(i, p.matrix))
+        model.instanceMatrix.needsUpdate = true
+      }
+    })
+  }
+
   function add(g: T.BufferGeometry, m: T.Material, base: T.Vector3, yaw: number) {
     g.rotateY(yaw).translate(base.x, base.y, base.z)
-    if (!batch.has(m)) batch.set(m, [])
-    batch.get(m)!.push(g.index ? g.toNonIndexed() : g)
+    const parts = prototype ?? batch
+    if (!parts.has(m)) parts.set(m, [])
+    parts.get(m)!.push(g.index ? g.toNonIndexed() : g)
   }
   function cube(w: number, h: number, d: number, x = 0, y = 0, z = 0) {
     return new T.BoxGeometry(w, h, d).translate(x, y, z)
@@ -84,8 +123,8 @@ export async function harbor(scene: T.Scene, low: boolean) {
       }),
   )
   function shop(s: number, i: number, side: number, width: number, height: number) {
-    const yaw = -heading(s) - (side * PI) / 2
-    const base = at(s, side * shopOffset(s), 0.14)
+    const yaw = 0
+    const base = new T.Vector3()
     const piece = (g: T.BufferGeometry, m: T.Material) => add(g, m, base, yaw)
     piece(tile(cube(width, height + 1, 7.3, 0, height * 0.5 - 0.5, -3.65), i), stucco)
     piece(cube(width + 0.43, 0.25, 7.98, 0, height, -3.65), tileRed)
@@ -132,7 +171,14 @@ export async function harbor(scene: T.Scene, low: boolean) {
       piece(cube(0.28, 0.11, 0.34, x, 1.85, 0.23), iron)
     }
   }
-  for (const [s, i, w, h] of shops) shop(s, i, 1, w, h)
+  for (let i = 0; i < 4; i++) {
+    repeat(
+      () => shop(0, i, 1, 10, 10),
+      shops
+        .filter((shop) => shop[1] === i)
+        .map(([s, , w, h]) => place(s, shopOffset(s), 0.14, -heading(s) - PI / 2, w / 10, h / 10, 1)),
+    )
+  }
   // Keep the marina entrance clear of bollards.
   for (const [start, end] of streets)
     for (let s = start; s < end; s++) {
@@ -187,9 +233,16 @@ export async function harbor(scene: T.Scene, low: boolean) {
       add(leaf.rotateX(cos(k) * 0.72).rotateZ((k % 3) * 0.49 - 0.54), leaves, crown, k * 2.4 + s)
     }
   }
-  for (const s of palmSites) palm(s, 6.72, 5.47 + 0.9 * cos(s))
-  for (const s of coastPalms) palm(s, -6.55, 6.1 + cos(s))
-  for (let s = 1; s < 245; s += low ? 3.6 : 2.3) {
+  const palms = [...palmSites.map((s) => [s, 6.72]), ...coastPalms.map((s) => [s, -6.55])]
+  repeat(
+    () => palm(0, 0, 6),
+    palms.map(([s, x]) => {
+      const w = 0.86 + 0.26 * cos(s)
+      return place(s, x, 0, s * 2.4, w, 1 + 0.21 * cos(s * 0.78), w)
+    }),
+  )
+  for (let s = 1; s < LENGTH + 50; s += low ? 3.6 : 2.3) {
+    if (onBridge(s)) continue
     bush(at(s, -6.64, -0.18), s % 9 > 5 ? 3 : 2, 2.7, 1.42 + 0.54 * cos(s), -heading(s))
     if (!inTown(s)) bush(at(s, 6.43, 0.01), s % 8 < 4 ? 3 : 1, 2.69, 2.06, -heading(s))
   }
@@ -220,7 +273,7 @@ export async function harbor(scene: T.Scene, low: boolean) {
   const triangles: number[] = [],
     colors: number[] = [],
     uvs: number[] = []
-  for (const s of [26, 71, 84, 97, 111, 130, 179, 191, 211]) {
+  for (const s of pennants) {
     for (const dir of [-1, 1])
       add(new T.CylinderGeometry(0.043, 0.096, 6.9, 7), iron, at(s, dir * 6.32, 3.45), 0)
     const pt = (x: number) => at(s, x, 5.28 + 0.038 * x * x)
@@ -237,7 +290,7 @@ export async function harbor(scene: T.Scene, low: boolean) {
         0,
       )
       add(new T.SphereGeometry(0.076, 6, 4), lamp, p, 0)
-      if (j % 4 === 0 && !low) light(scene, yellowLight, 0.72, 0.72, 0.49).position.copy(p)
+      if (s < 250 && j % 4 === 0 && !low) light(scene, yellowLight, 0.72, 0.72, 0.49).position.copy(p)
       triangles.push(
         ...pt(x + 0.08).toArray(),
         ...pt(x + 0.62).toArray(),
@@ -291,7 +344,12 @@ export async function harbor(scene: T.Scene, low: boolean) {
     scene.add(yacht)
     return yacht
   })
-  return (t: number) => {
+  let previous = -Infinity
+  return (t: number, station: number) => {
+    if (Math.abs(previous - station) > 12) {
+      previous = station
+      for (const update of activeModels) update(station)
+    }
     time.value = t
     for (const [i, yacht] of yachts.entries()) {
       yacht.position.y = -17.75 + 0.24 * cos(t * 1.6 + i)

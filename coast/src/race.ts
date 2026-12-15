@@ -1,3 +1,4 @@
+import { pace, boostSpeed } from './powertrain.ts'
 import { strikeContact } from './contact.ts'
 import type { Vector3 } from 'three'
 import { assistedRide } from './assist.ts'
@@ -369,13 +370,20 @@ export class Sprint {
     const p = this.you,
       old = b.s
     const radius = Math.abs(curvature(b.s + b.v * 0.41))
-    const limit = Math.min([32, 33, 31][i], Math.sqrt([9.3, 10.2, 9.8][i] / Math.max(radius, 0.0001)))
+    const express = b.s > 191
+    const limit = express
+      ? pace(b.s, b.v) + [0.6, 1.2, -0.4][i]
+      : Math.min([32, 33, 31][i], Math.sqrt([9.3, 10.2, 9.8][i] / Math.max(radius, 0.0001)))
     const gap = p.s - b.s
     const pursuit =
-      this.assisted && p.s > 200 && p.s < this.distance - 160 ? clamp((gap - 2) * 0.34, -4, 6) : 0
-    const accel = clamp((limit + pursuit - b.v) * 3.1, -15, [9.8, 9.6, 9.2][i])
+      this.assisted && p.s > 200 && p.s < this.distance - 160 ? clamp((gap - 2) * 0.41, -6, 10) : 0
+    const accel = clamp(
+      (limit + pursuit - b.v) * 3.1,
+      express ? -22 : -15,
+      express ? 15 : [9.8, 9.6, 9.2][i],
+    )
     b.braking = accel < -2
-    b.v = clamp(b.v + accel * dt, 0, pursuit > 0 ? 38 : 35)
+    b.v = clamp(b.v + accel * dt, 0, express ? boostSpeed : 35)
 
     let lane = b.home + Math.sin(this.time * 1.7 + i) * 0.4 + curvature(b.s + 9) * 23
     if (!p.fall && Math.abs(b.s - p.s) < 3.4 && b.hit <= 0 && b.cool <= 0.65) {
@@ -401,6 +409,7 @@ export class Sprint {
       )
         lane = other.x + (b.x > other.x ? 1 : -1) * 1.25
     }
+    if (express) lane = clamp(lane, -4.38, 4.38)
     const lateral = clamp((lane - b.x) * 3, -5.5, 5.5) + b.shove
     const a = heading(old + b.v * dt * 0.5)
     const v = b.v * (1 - b.x * curvature(old))
