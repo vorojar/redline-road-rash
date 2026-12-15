@@ -1,6 +1,11 @@
-import { curvature, grade, heading, turns, bendLimit } from './track.ts'
+import { stance, animate, pose } from './motion.ts'
+import { Circuit, type Hit, type Car } from './physics.ts'
+import { ride } from './drive.ts'
+import { at, wrap } from './road.ts'
+import { curvature, heading, turns, bendLimit } from './track.ts'
 import { Tumble, RECOVERY, STEP } from './tumble.ts'
-export const LENGTH = 200
+import { LENGTH } from './layout.ts'
+export { LENGTH }
 export type Phase = 'grid' | 'count' | 'run' | 'pause' | 'finish'
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 export const damp = (a: number, b: number, k: number, h: number) => a + (b - a) * (1 - Math.exp(-k * h))
@@ -11,6 +16,8 @@ export const control = () => ({
   boost: false,
   attack: false,
   guard: false,
+  drift: false,
+  reset: false,
 })
 export type Controls = ReturnType<typeof control>
 export type Cue =
@@ -32,6 +39,18 @@ const bike = (s: number, x: number) => ({
   x,
   v: 0,
   yaw: 0,
+  course: heading(s),
+  worldX: at(s, x).x,
+  worldZ: at(s, x).z,
+  reverseHold: 0,
+  slide: 0,
+  slip: 0,
+  rate: 0,
+  fork: 0,
+  compression: 0,
+  travel: 0,
+  unstable: 0,
+  posture: stance(),
   steer: 0,
   tilt: 0,
   pitch: 0,
@@ -64,6 +83,17 @@ const contact = 0.276
 const windup = 0.46
 
 export class Sprint {
+  #field?: Circuit
+  get field() {
+    return (this.#field ??= new Circuit())
+  }
+  dispose() {
+    this.#field?.dispose()
+    this.#field = undefined
+  }
+  lastReset = false
+  resets = 0
+  lastContact = ''
   phase: Phase = 'grid'
   previous: Phase = 'grid'
   time = 0
@@ -73,7 +103,7 @@ export class Sprint {
   coast = 0
   you = bike(0, 0.65)
   pack = [bike(0.78, -0.64), bike(3.6, 2.88), bike(6.2, -2.92)]
-  cars = [
+  cars: Car[] = [
     { s: 73, x: 3.56, v: 7.1 },
     { s: 151, x: -3.83, v: -11 },
     { s: 233, x: -3.45, v: -7.5 },
@@ -138,6 +168,7 @@ export class Sprint {
     }
   }
   start() {
+    this.dispose()
     Object.assign(this, new Sprint())
     this.phase = 'count'
     this.count = 2.25
@@ -159,9 +190,20 @@ export class Sprint {
   sparks(s: number, x: number, y: number, side: number) {
     this.burst = { at: this.clock, s, x, y, side }
   }
-  crash(b: Bike, side: number) {
+  crash(b: Bike, side: number, velocity?: Hit['velocity']) {
     if (!inPlay(b)) return
-    b.fall = new Tumble(b.s, b.x, b.v, side, b.tilt, b.yaw)
+    this.field.removeBike(b)
+    b.fall = new Tumble(
+      this.field,
+      b.s,
+      b.x,
+      b.v,
+      side,
+      b.tilt,
+      b.yaw,
+      pose(b, this.clock, false),
+      velocity,
+    )
     b.swing = b.guard = b.shove = b.counter = b.v = 0
     b.braking = false
     if (b === this.you) {
@@ -173,11 +215,12 @@ export class Sprint {
       this.noteLife = 0
     }
   }
-  impact(b: Bike, reason: string, side: number, hard: boolean) {
-    if (!inPlay(b) || b.stun > 0) return
+  impact({ b, kind: reason, side, hard, velocity }: Hit) {
+    if (!inPlay(b) || (b.stun > 0 && !hard)) return
     b.stun = 0.52
     if (b === this.you) {
       this.sparks(b.s, b.x, 0.54, side)
+      this.lastContact = reason
       this.impacts++
       this.shake = 0.75
       this.flash = 0.36
@@ -188,30 +231,68 @@ export class Sprint {
       }
     }
     if (hard) {
-      this.crash(b, side)
+      this.crash(b, side, velocity)
       return
     }
-    b.v *= 0.64
+    b.v = Math.sign(b.v) * Math.min(Math.abs(b.v) * 0.64, velocity.length())
     b.shove = side * 3.5
-    b.yaw = side * 0.16
+    if (velocity.length() > 0.75) {
+      const sign = Math.sign(b.v) || 1
+      b.course = wrap(Math.atan2(velocity.x * sign, -velocity.z * sign) + side * 0.074 * sign)
+    }
+    b.slip = 0
+    b.yaw = wrap(b.course - heading(b.s))
+    b.rate = 0
     b.steer = side * 0.18
     b.hit = 0.35
     b.hurtSide = side
   }
   private recover(b: Bike) {
     const f = b.fall!
-    f.advance()
     if (f.age < RECOVERY) return
-    const station = Math.min(LENGTH - 3, f.origin + Math.min(6, (f.s - f.origin) * 0.43))
-    const riders = [this.you, ...this.pack].filter((o) => o !== b && !o.fall)
-    const lanes = [0, 1.82, -1.82, 3.4, -3.4]
-    const clear = lanes.find(
-      (x) =>
-        this.cars.every((c) => Math.abs(station - c.s) > 6 || Math.abs(x - c.x) > 1.65) &&
-        riders.every((o) => Math.abs(station - o.s) > 3 || Math.abs(x - o.x) > 1),
-    )
+    f.dispose()
+    this.rejoin(b, Math.min(LENGTH - 3, Math.max(0, f.origin)))
+  }
+  private rejoin(b: Bike, station: number) {
+    this.field.removeBike(b)
+    // Check the corridor through the first 0.8s, including both halves
+    // of a wreck. If all lanes are occupied, move back, never forward.
+    const obstacles = this.cars.map((o) => ({ ...o, width: 1.84, length: 3.8 }))
+    for (const rider of [this.you, ...this.pack]) {
+      if (rider === b) continue
+      const f = rider.fall
+      if (f)
+        obstacles.push(
+          { s: f.s, x: f.x, v: 0, width: 1.8, length: 2.5 },
+          { s: f.riderS, x: f.riderX, v: 0, width: 1.6, length: 2.3 },
+        )
+      else obstacles.push({ s: rider.s, x: rider.x, v: rider.v, width: 1.29, length: 2.5 })
+    }
+    let clear = 0,
+      best = -Infinity,
+      selected = station
+    for (const back of [0, 4, 8, 12]) {
+      const start = Math.max(0, station - back)
+      for (const x of [0, 1.95, -1.95, 3.45, -3.45]) {
+        let safety = 1
+        for (const o of obstacles) {
+          const gap = o.s - start,
+            end = gap + (o.v - 10) * 0.8
+          const dz = gap * end < 0 ? 0 : Math.min(Math.abs(gap), Math.abs(end))
+          safety = Math.min(safety, Math.max(dz - o.length, Math.abs(x - o.x) - o.width))
+        }
+        const score = safety - Math.abs(x) * 0.11 - back * 0.055
+        if (score > best) {
+          selected = start
+          clear = x
+          best = score
+        }
+      }
+      if (best >= 0.05) break
+    }
+    station = selected
     const home = b.home
-    Object.assign(b, bike(station, clear ?? 0), { home, v: 7.5, invulnerable: 1.1 })
+    Object.assign(b, bike(station, clear), { home, v: 7.5, invulnerable: 1.1 })
     if (b === this.you) {
       this.brakeWarning = false
       this.events.push('wake')
@@ -220,44 +301,23 @@ export class Sprint {
   }
   private drive(dt: number, c: Controls) {
     const p = this.you
-    const active = c.boost && this.fuel > 0 && c.gas && !c.brake && p.guard <= 0 && p.stun <= 0
+    const active =
+      p.v >= 0 &&
+      !c.drift &&
+      c.boost &&
+      this.fuel > 0 &&
+      c.gas &&
+      !c.brake &&
+      p.guard <= 0 &&
+      p.stun <= 0
     if (active && !this.boosting && this.clock - this.lastBoost > 0.35) {
       this.lastBoost = this.clock
       this.events.push('boost')
     }
     this.boosting = active
     if (active) this.fuel = approach(this.fuel, dt / 1.75)
-    p.braking = c.brake
-    const drive = c.brake
-      ? -19
-      : c.gas
-        ? 10 * (1 - (p.v / 45) ** 2) + (active ? 12 : 0)
-        : -3.8 - p.v * 0.09
-    const acc = drive - 9.81 * grade(p.s) - (p.guard ? 2 : 0) - Math.abs(p.steer) * 0.85
-    p.v = clamp(p.v + acc * dt, 0, 53)
-    p.pitch = damp(p.pitch, clamp(-acc * 0.0038, -0.06, 0.074) * Math.min(1, p.v / 4), 9, dt)
-    p.steer = damp(p.steer, clamp(c.steer, -1, 1), c.steer ? 9 : 11, dt)
-    // The rider steers a velocity vector. The road's changing tangent subtracts
-    // from the heading error; speed and available lateral grip set turn radius.
-    const speed = p.v,
-      curve = curvature(p.s)
-    const grip = (p.braking ? 15.6 : 18.2) * (p.stun > 0 ? 0.55 : 1)
-    const lat = p.steer * Math.min(speed * 1.6, grip)
-    const old = p.s
-    const ds = (speed * Math.cos(p.yaw) * dt) / (1 - p.x * curve)
-    p.s += ds
-    p.yaw += (lat / Math.max(1, speed)) * dt - (heading(p.s) - heading(old))
-    // Steering damper calms small oscillations without moving the bike to the centre.
-    p.yaw = clamp(p.yaw * Math.exp(-dt * (1.73 + Math.max(0, 22 - speed) * 0.085)), -0.79, 0.79)
-    p.x += (speed * Math.sin(p.yaw) + p.shove) * dt
-    p.tilt = damp(p.tilt, -Math.atan(lat / 15.5) * Math.min(speed / 9, 1) + p.shove * 0.034, 8.4, dt)
-    if (Math.abs(p.x) > 4.99) {
-      const dir = -Math.sign(p.x)
-      p.x = -dir * 4.94
-      const lateral = Math.abs(speed * Math.sin(p.yaw) + p.shove)
-      this.impact(p, '擦碰护栏', dir, lateral > 5.3 || speed > 32)
-      if (!p.fall) p.yaw = dir * 0.15
-    }
+    const velocity = ride(p, c, active, dt)
+    this.field.prepare(p, velocity)
   }
   private rival(b: Bike, i: number, dt: number) {
     const p = this.you,
@@ -267,8 +327,7 @@ export class Sprint {
     const accel = clamp((limit - b.v) * 3.1, -15, [9.8, 9.6, 9.2][i])
     b.braking = accel < -2
     b.v = clamp(b.v + accel * dt, 0, 35)
-    b.s += b.v * dt
-    if (old < LENGTH && b.s >= LENGTH) b.finish = this.time + (LENGTH - old) / b.v
+
     let lane = b.home + Math.sin(this.time * 1.7 + i) * 0.4 + curvature(b.s + 9) * 23
     if (!p.fall && Math.abs(b.s - p.s) < 3.4 && b.hit <= 0 && b.cool <= 0.65) {
       const side = b.x > p.x ? 1 : -1
@@ -294,7 +353,15 @@ export class Sprint {
         lane = other.x + (b.x > other.x ? 1 : -1) * 1.25
     }
     const lateral = clamp((lane - b.x) * 3, -5.5, 5.5) + b.shove
-    b.x = clamp(b.x + dt * lateral, -4.86, 4.86)
+    const a = heading(old + b.v * dt * 0.5)
+    const v = b.v * (1 - b.x * curvature(old))
+    b.course = a + Math.atan2(lateral, Math.max(7, v))
+    b.pitch = damp(b.pitch, -accel * 0.003, 9, dt)
+    b.fork = curvature(b.s) * 1.58
+    this.field.prepare(b, {
+      x: v * Math.sin(a) + lateral * Math.cos(a),
+      z: -v * Math.cos(a) + lateral * Math.sin(a),
+    })
     b.yaw = damp(b.yaw, Math.atan2(lateral, Math.max(8, b.v)), 9, dt)
     b.tilt = damp(
       b.tilt,
@@ -302,7 +369,6 @@ export class Sprint {
       8,
       dt,
     )
-    if (Math.abs(b.x) > 4.75 && Math.abs(b.shove) > 2.5) this.impact(b, '', -Math.sign(b.x), true)
   }
   private fight(b: Bike, target: Bike, dt: number) {
     if (b.swing <= contact || b.swing - dt > contact || !inPlay(target) || !inPlay(b)) return
@@ -347,6 +413,7 @@ export class Sprint {
       this.notify('受到撞击')
     }
     if (target.balance === 0) {
+      if (target === this.you) this.lastContact = '失衡'
       this.crash(target, dir)
       if (b === this.you) {
         this.knockouts++
@@ -355,23 +422,16 @@ export class Sprint {
     }
     b.counter = 0
   }
-  private traffic(b: Bike, car: { s: number; x: number; v: number }, dt: number) {
-    if (!inPlay(b) || Math.abs(b.s - car.s) > 3.2) return
-    const dx = b.x - car.x
-    if (Math.abs(dx) < 1.48 && Math.abs(b.s - car.s) < 2.88) {
-      const side = dx >= 0 ? 1 : -1
-      this.impact(b, '碰撞减速', side, Math.abs(car.v - b.v) > 13 || (Math.abs(dx) < 0.82 && b.v > 10))
-      if (!b.fall) b.x = clamp(car.x + side * 1.55, -4.94, 4.94)
-    } else if (
-      b === this.you &&
-      car.s <= b.s &&
-      b.s - car.s < (b.v - car.v) * dt &&
-      Math.abs(dx) < 2.35 &&
-      b.stun <= 0
-    ) {
-      this.events.push('pass')
-      this.notify('擦身而过 · 补充冲刺')
-      this.fuel = Math.min(1, this.fuel + 0.14)
+  private passCars(old: number) {
+    const b = this.you
+    if (!inPlay(b)) return
+    for (const car of this.cars) {
+      const gap = Math.abs(car.x - b.x)
+      if (old < car.s - car.v * STEP && b.s >= car.s && gap > 1.44 && gap < 2.35 && b.stun <= 0) {
+        this.events.push('pass')
+        this.notify('擦身而过 · 补充冲刺')
+        this.fuel = Math.min(1, this.fuel + 0.14)
+      }
     }
   }
   tick(dt: number, c: Controls) {
@@ -395,24 +455,34 @@ export class Sprint {
     if (this.phase === 'finish') {
       this.roll += dt
       p.v = damp(p.v, 0, 2.8, dt)
+      p.travel += p.v * dt
       this.coast += p.v * dt
       p.tilt *= Math.exp(-6 * dt)
       p.yaw *= Math.exp(-6 * dt)
       p.pitch = 0
-      p.swing = p.guard = p.hit = 0
+      p.swing = p.guard = p.hit = p.steer = p.fork = p.slip = 0
+      animate(p, dt)
       return
     }
-    if (this.time === 0 && !c.gas) return
+    if (this.time === 0 && !c.gas && !c.brake) return
+    if (c.reset && !this.lastReset && !p.fall && p.invulnerable <= 0 && this.time > 0) {
+      this.rejoin(p, Math.max(0, Math.min(p.s - 3, LENGTH - 3)))
+      this.resets++
+      p.v = 0
+      this.notify('车辆已复位')
+    }
+    this.lastReset = c.reset
     this.brakeWarning = this.bend?.slow === true
     const old = p.s
-    for (const car of this.cars) car.s = clamp(car.s + car.v * dt, -20, 300)
+    for (const car of this.cars) this.field.moveCar(car)
+    const previous = this.pack.map((b) => b.s)
     const riders = [p, ...this.pack]
     for (const [i, b] of riders.entries()) {
-      if (b.fall) {
-        this.recover(b)
+      if (b.fall) continue
+      if (b.s >= 270) {
+        this.field.removeBike(b)
         continue
       }
-      if (b.s >= 280) continue
       b.shove *= Math.exp(-4 * dt)
       b.cool = approach(b.cool, dt)
       b.hit = approach(b.hit, dt)
@@ -436,10 +506,28 @@ export class Sprint {
         b.guard = 0
         b.stamina = Math.min(1, b.stamina + dt * 0.38)
       }
+      if (!this.field.has(b)) b.course = heading(b.s) + b.yaw
       if (i === 0) this.drive(dt, c)
       else this.rival(b, i - 1, dt)
-      if (!b.fall) for (const car of this.cars) this.traffic(b, car, dt)
     }
+    const hits = this.field.step()
+    for (const [i, b] of riders.entries()) {
+      if (b.fall) {
+        b.fall.advance()
+        this.recover(b)
+        continue
+      }
+      b.travel += b.v * dt
+      const before = previous[i - 1]
+      if (i > 0 && before < LENGTH && b.s >= LENGTH && !Number.isFinite(b.finish))
+        b.finish = this.time + (dt * (LENGTH - before)) / (b.s - before)
+    }
+    for (const hit of hits) this.impact(hit)
+    if (p.unstable > 0.46 && inPlay(p)) {
+      this.lastContact = '后轮失控'
+      this.crash(p, -Math.sign(p.slip))
+    }
+    this.passCars(old)
     if (c.attack && !this.lastAttack && inPlay(p) && p.cool <= 0 && !p.guard && p.hit <= 0) {
       const target = this.nearest
       this.swingTarget = target
@@ -452,18 +540,7 @@ export class Sprint {
     if (inPlay(p))
       for (const [i, b] of this.pack.entries()) {
         if (!inPlay(b)) continue
-        const ds = b.s - p.s,
-          dx = Math.abs(b.x - p.x),
-          side = Math.sign(b.x - p.x) || 1
-        if (Math.abs(ds) < 1.62 && dx < 0.97) {
-          b.x = clamp(p.x + side * 0.97, -4.97, 4.97)
-          p.x = b.x - side * 0.97
-          if (ds > 1.12 && p.v > b.v + 12) {
-            this.impact(p, '碰撞减速', -side, true)
-            break
-          }
-          if (ds > 1.15) p.v = Math.min(p.v, b.v + 0.4)
-        }
+        const side = Math.sign(b.x - p.x) || 1
         if (
           !this.threat &&
           p.hit <= 0 &&
@@ -482,8 +559,11 @@ export class Sprint {
         this.fight(b, p, dt)
         if (p.fall) break
       }
-    for (const b of riders) b.swing = approach(b.swing, dt)
-    if (p.s >= LENGTH && !p.fall) {
+    for (const b of riders) {
+      b.swing = approach(b.swing, dt)
+      if (!b.fall) animate(b, dt)
+    }
+    if (p.s >= LENGTH && old < LENGTH && !p.fall && Math.abs(p.x) < 5.7) {
       p.finish = this.time + dt * clamp((LENGTH - old) / (p.s - old), 0, 1)
       this.time = p.finish
       p.s = LENGTH

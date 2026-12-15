@@ -1,3 +1,4 @@
+import { junction } from './layout'
 import { at } from './road'
 import { LENGTH, type Sprint } from './race'
 import { RECOVERY } from './tumble'
@@ -22,11 +23,30 @@ function drawMap(r: Sprint) {
   g.lineWidth = 7
   g.strokeStyle = '#fffef1cc'
   g.stroke(route)
+  const pier = at(junction, 21)
+  g.beginPath()
+  g.moveTo(...(coords[junction] as [number, number]))
+  g.lineTo(23 - pier.z * 1.82, 140 - pier.x * 1.82)
+  g.lineWidth = 4
+  g.strokeStyle = '#fbe3ad'
+  g.stroke()
   for (const b of [...r.pack, r.you]) {
-    const [x, y] = coords[Math.max(0, Math.min(LENGTH, Math.round(b.s)))]
+    const point = b.fall?.position
+    const x = Math.max(13, 23 - (point?.z ?? b.worldZ) * 1.82),
+      y = 140 - (point?.x ?? b.worldX) * 1.82
     const player = b === r.you
     g.beginPath()
-    g.arc(x, y, player ? 13 : 8, 0, Math.PI * 2)
+    if (player && !b.fall) {
+      g.save()
+      g.translate(x, y)
+      g.rotate(-b.course - b.slip)
+      g.moveTo(17, 0)
+      g.lineTo(-11, -12)
+      g.lineTo(-6, 0)
+      g.lineTo(-11, 12)
+      g.closePath()
+      g.restore()
+    } else g.arc(x, y, 8, 0, Math.PI * 2)
     g.fillStyle = player ? '#ffc134' : b.fall ? '#ff4e2c' : '#ffffff'
     g.fill()
     g.lineWidth = 4
@@ -48,7 +68,9 @@ export function gauges(r: Sprint, inputs: Inputs) {
     p = r.you
   drawMap(r)
   const racing = r.phase === 'run' && r.time > 0.5 && !p.fall
-  turn.hidden = !b || !racing
+  const reverse = p.v < -0.05
+  const lost = Math.abs(p.yaw) > 1.64 || p.x > 7 || p.s < -2
+  turn.hidden = (!b && !lost) || !racing
   if (b && racing) {
     turn.classList.toggle('warning', b.slow)
     turn.classList.toggle('left', b.turn.angle < 0)
@@ -62,15 +84,34 @@ export function gauges(r: Sprint, inputs: Inputs) {
         : key + (b.turn.angle > 0 ? '右转' : '左转')
     turnText.textContent = guide + '  /  ' + speed + ' km/h'
   }
+  if (racing && p.slide > 0.32) {
+    turn.hidden = false
+    turn.classList.toggle('warning', p.unstable > 0.05)
+    turnText.textContent = p.unstable > 0.05 ? '松开漂移' : '漂移'
+  }
+  if (lost && racing) {
+    turn.classList.remove('warning')
+    turn.classList.toggle('left', p.yaw > 0)
+    turnText.textContent =
+      (p.x > 7 && Math.abs(p.s - junction) < 4 ? '码头支路' : '返回赛道') +
+      (inputs.touch ? ' · 复位' : inputs.gamepad ? ' · Y 复位' : ' · R 复位')
+  }
   el('hp').textContent = String(p.balance)
   el('state').classList.toggle('defend', p.guard > 0)
   el('state').classList.toggle('weak', p.balance <= 40)
-  el('gear').textContent = String(1 + Math.min(4, Math.floor(p.v / 11)))
+  el('gear').textContent = reverse
+    ? 'R'
+    : p.slide > 0.32
+      ? 'D'
+      : String(1 + Math.min(4, Math.floor(Math.abs(p.v) / 11)))
   bar('reserve', p.stamina)
   bar('balance', p.balance * 0.01)
   recover.hidden = !p.fall
+  const reset = el('touch').querySelector<HTMLButtonElement>('[data-input="reset"]')!
+  reset.disabled = !!p.fall || r.time === 0 || p.invulnerable > 0
   if (p.fall) {
     const remain = RECOVERY - p.fall.age
+    recover.querySelector('span')!.textContent = r.lastContact ? r.lastContact + ' · 摔车' : '摔车'
     recover.querySelector('b')!.textContent = '重返赛道  ' + remain.toFixed(1) + ' s'
     el('damage').style.opacity = String(Math.max(r.flash, Math.min(1, (0.28 - remain) * 5)))
   }

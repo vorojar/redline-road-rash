@@ -503,6 +503,13 @@ export async function scenery(scene: T.Scene, low: boolean) {
     side: T.DoubleSide,
   })
   for (const sign of [-1, 1]) box(LENGTH, 5.86 * sign, 3, 0.22, 6, 0.22, charcoal)
+  for (const s of [-16, LENGTH]) {
+    const start = s < 0
+    const x = start ? 0 : 7.4
+    const width = start ? 17.8 : 2.96
+    box(s, x, 0.46, width, 0.92, 0.2, charcoal)
+    for (let i = -2; i <= 2; i++) box(s, x + (i * width) / 5, 0.62, width * 0.116, 0.24, 0.23, gold)
+  }
   const top = at(LENGTH, 0, 5.63)
   batch(new T.PlaneGeometry(12, 1.36).rotateY(-heading(LENGTH)).translate(top.x, top.y, top.z), banner)
   const fabric = new T.MeshBasicMaterial({

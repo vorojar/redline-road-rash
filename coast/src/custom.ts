@@ -1,3 +1,4 @@
+import { chassis } from './coachwork'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { painted, light, redLight } from './paint'
@@ -61,7 +62,6 @@ const tire = new T.MeshStandardMaterial({
 })
 const black = new T.MeshStandardMaterial({ color: 0x121622, metalness: 0.48, roughness: 0.33 })
 const alloy = new T.MeshStandardMaterial({ color: 0xc5b7a1, metalness: 0.88, roughness: 0.26 })
-const hot = new T.MeshBasicMaterial({ color: 0xff3014, toneMapped: false })
 function add(parent: T.Object3D, g: T.BufferGeometry, m: T.Material) {
   const mesh = new T.Mesh(g, m)
   mesh.castShadow = true
@@ -112,45 +112,8 @@ export function custom(body: T.Object3D, wheels: T.Object3D[], tint: T.Color, nu
   wheels[1].scale.x *= 1.41
   wheels[0].scale.x *= 1.02
   wheels.forEach((wheel, i) => tread(wheel, tint, i === 1))
-  // Split wraparound running lights with individual emitters and a smoke lens.
-  const trim: T.BufferGeometry[] = [new T.BoxGeometry(0.178, 0.08, 0.25).translate(0, 0.956, 1.025)],
-    leds: T.BufferGeometry[] = [],
-    pipes: T.BufferGeometry[] = []
-  for (const side of [-1, 1]) {
-    const tilt = 0.135 * side
-    trim.push(new T.BoxGeometry(0.145, 0.084, 0.099).rotateZ(tilt).translate(0.068 * side, 0.948, 1.124))
-    for (let j = 0; j < 2; j++)
-      for (let i = 0; i < 12; i++) {
-        const t = i / 11
-        leds.push(
-          new T.BoxGeometry(0.009, 0.012, 0.012)
-            .rotateZ(tilt)
-            .translate(side * (0.013 + t * 0.113), 0.921 + 0.026 * j + 0.024 * t * t, 1.178),
-        )
-      }
-
-    const tip = new T.TorusGeometry(0.046, 0.005, 8, 28)
-      .rotateX(-0.39)
-      .translate(0.175 * side, 0.58, 0.963)
-    pipes.push(tip)
-    for (const z of [0.88, 0.92])
-      pipes.push(
-        new T.TorusGeometry(0.053, 0.004, 6, 28)
-          .rotateX(-0.39)
-          .translate(0.175 * side, 0.548 + (z - 0.88) * 0.4, z),
-      )
-    trim.push(new T.BoxGeometry(0.014, 0.245, 0.031).rotateX(-0.25).translate(0.07 * side, 0.84, 1.149))
-    trim.push(
-      new T.CylinderGeometry(0.046, 0.057, 0.134, 24)
-        .rotateX(PI / 2 - 0.39)
-        .translate(0.175 * side, 0.554, 0.9),
-    )
-  }
-  add(body, mergeGeometries(trim), black)
-  add(body, mergeGeometries(pipes), alloy)
   const brake = new T.MeshBasicMaterial({ color: 0xff1906, toneMapped: false })
-  add(body, mergeGeometries(leds), brake)
-  add(body, new T.BoxGeometry(0.075, 0.008, 0.012).translate(0, 0.981, 1.175), hot)
+  const bars = chassis(body, tint, brake)
   const plate = painted(256, 140, (g) => {
     g.fillStyle = '#10151d'
     g.fillRect(0, 0, 256, 140)
@@ -171,8 +134,9 @@ export function custom(body: T.Object3D, wheels: T.Object3D[], tint: T.Color, nu
     new T.MeshStandardMaterial({ map: plate, roughness: 0.43 }),
   )
   const glow = light(body, redLight, 0.63, 0.24, 1)
-  glow.position.set(0, 0.947, 1.205)
-  return (on: boolean, boost: boolean) => {
+  glow.position.set(0, 0.991, 1.182)
+  return (on: boolean, boost: boolean, fork: number) => {
+    bars.rotation.y = -fork
     brake.color.setHex(on ? 0xffb676 : 0xff2b06)
     glow.material.opacity = on ? 2.35 : boost ? 1.52 : 0.91
   }

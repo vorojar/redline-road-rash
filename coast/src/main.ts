@@ -1,13 +1,13 @@
 import * as T from 'three/webgpu'
 import { pass, screenUV, uniform, vec2, vec4, smoothstep, float } from 'three/tsl'
 import { Sprint, clamp, damp, LENGTH, STEP } from './race'
-import { at } from './road'
+import { at, wrap, heading, grade } from './road'
 import { gauges } from './hud'
 import { garage } from './garage'
 import { scenery } from './scenery'
 import { Inputs } from './input'
 import { Sound } from './audio'
-import { flock, impacts, trails } from './effects'
+import { flock, impacts, trails, skidMarks } from './effects'
 
 const $ = (id: string) => document.getElementById(id)!
 const text = (id: string, s: string) => {
@@ -21,7 +21,7 @@ const audio = new Sound()
 let race = new Sprint(),
   peak = 0
 let ready = false
-const recordKey = 'redline.sunset-sprint.v2'
+const recordKey = 'redline.sunset-sprint.v3'
 let record = Infinity
 if (!practice)
   try {
@@ -59,6 +59,7 @@ for (const id of ['start', 'again', 'restart']) $(id).onclick = start
 $('resume').onclick = $('pause').onclick = pause
 document.querySelectorAll('[data-back]').forEach((el) =>
   el.addEventListener('click', () => {
+    race.dispose()
     race = new Sprint()
     inputs.clear()
   }),
@@ -109,12 +110,12 @@ function ui() {
   }
   $('damage').style.opacity = String(r.flash)
   if (r.phase !== 'count' && r.phase !== 'run') return
-  text('speed', String(Math.round(p.v * 3.6)))
+  text('speed', String(Math.round(Math.abs(p.v) * 3.6)))
   text('pos', String(r.place))
   text('time', r.time.toFixed(3))
-  text('left', Math.ceil(LENGTH - p.s) + ' M')
+  text('left', Math.max(0, Math.ceil(LENGTH - p.s)) + ' M')
   $('fuel').style.transform = 'scaleX(' + r.fuel + ')'
-  $('routeFill').style.transform = 'scaleX(' + p.s / LENGTH + ')'
+  $('routeFill').style.transform = 'scaleX(' + clamp(p.s / LENGTH, 0, 1) + ')'
   text(
     'cue',
     r.phase === 'count' ? String(Math.ceil(r.count / 0.75)) : r.time > 0 && r.time < 0.54 ? 'GO!' : '',
@@ -174,6 +175,7 @@ async function init() {
   await document.fonts.load('italic 800 40px "Barlow Condensed"')
   const [world, actors] = await Promise.all([scenery(scene, low), garage(scene)])
   text('loadText', '正在预热引擎')
+  const tracks = skidMarks(scene)
   const spray = trails(scene, low),
     sparks = impacts(scene),
     gulls = flock(scene)
@@ -204,7 +206,8 @@ async function init() {
     period = 0
   const eye = new T.Vector3(),
     target = new T.Vector3()
-  let follow = 0.65,
+  let crashView = 0,
+    viewYaw = 0,
     boost = 0
   function draw(h: number) {
     const p = race.you,
@@ -214,12 +217,14 @@ async function init() {
     actors(race)
     sparks(race)
     spray(race)
+    tracks(race)
     gulls(t)
     const pre = race.phase === 'grid' || race.phase === 'finish'
     const paused = race.phase === 'pause'
     if (paused) h = 0
     boost = damp(boost, race.boosting ? 1 : 0, 8, h)
-    follow = p.invulnerable > 1.04 ? x : damp(follow, x, 9, h)
+    if (p.invulnerable > 1.04 || race.time === 0) viewYaw = heading(s)
+    else viewYaw = wrap(viewYaw + wrap(p.course + p.slip * 0.24 - viewYaw) * (1 - Math.exp(-10 * h)))
     const count = race.phase === 'count' || (paused && race.previous === 'count')
     const glide = pre ? 1 : count && !reduced ? Math.pow(race.count / 2.25, 2) : 0
     const orbit = reduced ? 0 : 0.23 * Math.sin(t * 0.33)
@@ -228,41 +233,72 @@ async function init() {
       eye.copy(at(s - 3.09, x + side * 1.31 + orbit, 0.88))
       target.copy(at(s + 0.03, x, 0.865))
       camera.fov = 42
-      follow = x
+      viewYaw = heading(s)
     } else {
-      const pullBox = 4.05 + p.v * 0.013 + boost * 0.18
-      eye.copy(
-        at(
-          s - pullBox + (pullBox - 3.09) * glide,
-          follow + (side * 1.31 + orbit) * glide,
-          1.7 - 0.82 * glide,
-        ),
-      )
-      target.copy(at(s + 8 - 7.97 * glide, x * (0.85 + 0.15 * glide), 0.76 + 0.105 * glide))
-      if (!reduced) {
-        eye.y += race.shake * 0.086 * Math.sin(t * 112) + p.v * 0.00021 * Math.sin(3 * s)
-        eye.x += race.shake * 0.088 * Math.cos(t * 87)
-      }
-      camera.fov = 51 + (reduced ? 0 : p.v * 0.226 + boost * 3.5) - glide * 9
-    }
-    if (!pre) {
-      eye.add(at(s, Math.max(-1.3, Math.min(1.3, -p.yaw * 3.6))).sub(at(s)))
-      target.add(at(s, p.yaw * 2.1).sub(at(s)))
-      if (p.fall) {
-        const f = p.fall,
-          followS = (f.s + f.riderS) * 0.5,
-          followX = (f.x + f.riderX) * 0.5
-        const expand = clamp(f.age * 3.4, 0, 1)
-        const span = Math.abs(f.x - f.riderX) + Math.abs(f.s - f.riderS) * 0.31
-        eye.copy(
-          at(
-            followS - 4.72 - expand * (1.25 + span * 0.5),
-            clamp(followX + f.side * expand * 1.75, -4, 4),
-            1.78 + expand * 1.06,
+      const speed = Math.abs(p.v)
+      const distance = 4.34 + speed * 0.014 + boost * 0.23
+      const slope = grade(s) * Math.cos(p.yaw)
+      const focus = at(s, x, 0.97)
+      eye
+        .copy(focus)
+        .add(
+          new T.Vector3(
+            -Math.sin(viewYaw) * distance,
+            1.02 - distance * slope,
+            Math.cos(viewYaw) * distance,
           ),
         )
-        target.copy(at(followS + 1.5, followX, 0.72))
-        camera.fov = 59
+      target
+        .copy(focus)
+        .add(new T.Vector3(Math.sin(p.course) * 7, -0.22 + 7 * slope, -Math.cos(p.course) * 7))
+      if (glide > 0) {
+        eye.lerp(at(s - 3.09, x + side * 1.31 + orbit, 0.88), glide)
+        target.lerp(at(s + 0.03, x, 0.865), glide)
+      }
+      if (!reduced) {
+        eye.y += race.shake * 0.074 * Math.sin(t * 112) + speed * 0.00018 * Math.sin(3 * s)
+        eye.x += race.shake * 0.079 * Math.cos(t * 87)
+      }
+      camera.fov = 51 + (reduced ? 0 : speed * 0.226 + boost * 3.5) - glide * 9
+      if (p.fall) {
+        const f = p.fall,
+          pelvis = f.joints[0].pos
+        const expand = clamp(f.age * 3.2, 0, 1)
+        const span = f.position.distanceTo(pelvis)
+        target.copy(f.position).lerp(pelvis, 0.5)
+        target.y += 0.57
+        const pull = 5.28 + expand * (0.4 + span * 0.67)
+        // Swing toward the open road if a storefront would block the
+        // normal chase camera. Hold that side until the rider remounts.
+        if (f.age < 0.12 && h > 0) crashView = 0
+        const offset = new T.Vector3(
+          -Math.sin(viewYaw) * pull,
+          2.2 + expand * 1.35,
+          Math.cos(viewYaw) * pull,
+        )
+        const up = new T.Vector3(0, 1, 0)
+        const cameraPoint = (angle: number) =>
+          target.clone().add(offset.clone().applyAxisAngle(up, angle))
+        if (race.field.cameraRange(cameraPoint(crashView), target) < pull * 0.64) {
+          const side = f.x > 0 ? 1 : -1
+          for (const yaw of [side * 0.75, side * 1.45, -side * 0.75, -side * 1.45, Math.PI]) {
+            if (race.field.cameraRange(cameraPoint(yaw), target) > pull * 0.93) {
+              crashView = yaw
+              break
+            }
+          }
+        }
+        eye.copy(cameraPoint(crashView))
+        focus.copy(target)
+        camera.fov = 60
+      }
+      if (race.time > 0) {
+        const range = race.field.cameraRange(eye, focus)
+        if (range < eye.distanceTo(focus)) {
+          eye.sub(focus).setLength(range).add(focus)
+          eye.y += Math.max(0, 3.9 - range) * 0.67
+          target.lerp(focus, 0.8)
+        }
       }
     }
     camera.filmOffset = -35 * 0.18 * 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * glide
@@ -278,6 +314,7 @@ async function init() {
   race.phase = 'count'
   race.count = 0
   draw(0)
+  race.dispose()
   race = new Sprint()
   draw(0)
   ready = true

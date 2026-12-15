@@ -158,7 +158,7 @@ export function trails(scene: T.Scene, low: boolean) {
       } else if (!f && b.v > 9) {
         const s = b.s - 0.85
         const x = b.x - Math.sin(b.yaw) * 0.85 - Math.sin(b.tilt) * 0.08
-        const force = (b.braking ? 1.6 : 1) * Math.min(1, b.v / 34)
+        const force = (1 + 2.1 * b.slide + (b.braking ? 0.6 : 0)) * Math.min(1, b.v / 34)
         const count = dt * force * (low ? 66 : 137)
         for (let n = Math.random(); n < count; n++)
           emit(s, x, 0.068, heading(s) + b.yaw, false, t, 0.31 * force)
@@ -194,5 +194,59 @@ export function trails(scene: T.Scene, low: boolean) {
       }
     }
     colors.needsUpdate = pos.needsUpdate = true
+  }
+}
+
+// A fixed ring buffer leaves rubber on the road at the rear contact patch.
+// Resetting, rejoining and pausing never draw a line across the circuit.
+export function skidMarks(scene: T.Scene) {
+  const capacity = 440
+  const geo = new T.BufferGeometry()
+  const positions = new T.BufferAttribute(new Float32Array(capacity * 18), 3)
+  geo.setAttribute('position', positions)
+  geo.setDrawRange(0, 0)
+  const marks = new T.Mesh(
+    geo,
+    new T.MeshBasicMaterial({
+      color: 0x110f13,
+      transparent: true,
+      opacity: 0.64,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+  )
+  marks.frustumCulled = false
+  scene.add(marks)
+  let index = 0,
+    last = -1
+  let prior: T.Vector3[] = []
+  return (r: Sprint) => {
+    if (r.clock === last) return
+    if (r.clock < last || r.phase === 'grid' || r.phase === 'count') {
+      prior = []
+      index = 0
+      geo.setDrawRange(0, 0)
+    }
+    last = r.clock
+    const b = r.you
+    if (r.phase !== 'run' || b.fall || b.invulnerable > 1 || b.v < 7 || (!b.braking && b.slide < 0.21)) {
+      prior = []
+      return
+    }
+    const s = b.s - 0.79 * Math.cos(b.yaw)
+    const x = b.x - 0.79 * Math.sin(b.yaw) - 0.085 * Math.sin(b.tilt)
+    const next = [at(s, x - 0.077, 0.016), at(s, x + 0.077, 0.016)]
+    if (prior.length) {
+      const distance = prior[0].distanceTo(next[0])
+      if (distance < 0.13) return
+      if (distance < 4) {
+        let i = (index++ % capacity) * 6
+        for (const v of [prior[0], prior[1], next[0], next[0], prior[1], next[1]])
+          positions.setXYZ(i++, v.x, v.y, v.z)
+        positions.needsUpdate = true
+        geo.setDrawRange(0, Math.min(capacity, index) * 6)
+      }
+    }
+    prior = next
   }
 }

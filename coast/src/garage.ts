@@ -1,9 +1,12 @@
+import { leathers } from './coachwork'
+import { pose as samplePose, bend } from './motion'
 import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mix, texture, vec3, positionGeometry, smoothstep } from 'three/tsl'
-import { at, grade, heading } from './road'
+import { floorHeight } from './physics'
+import { at, grade, heading, elevation } from './road'
 import { clamp, type Bike, type Sprint } from './race'
 import { painted, decal, light, shadow, redLight, yellowLight } from './paint'
 
@@ -13,17 +16,6 @@ const V = T.Vector3
 const up = new V(0, 1, 0)
 const q = new T.Quaternion()
 const clamp01 = (n: number) => clamp(n, 0, 1)
-function bend(a: T.Vector3, b: T.Vector3, r: number, t: number, pole: T.Vector3) {
-  const dir = b.clone().sub(a),
-    d = dir.length()
-  dir.normalize()
-  const u = (d * d + r * r - t * t) / (2 * d)
-  pole.addScaledVector(dir, -dir.dot(pole)).normalize()
-  return a
-    .clone()
-    .addScaledVector(dir, u)
-    .addScaledVector(pole, Math.sqrt(Math.max(0, r * r - u * u)))
-}
 function poseRig(rider: T.Object3D) {
   const bones = new Map<string, { joint: T.Bone; rest: T.Quaternion; axis: T.Vector3 }>()
   rider.traverse((n) => {
@@ -50,7 +42,7 @@ function poseRig(rider: T.Object3D) {
   )
   // Map the separated rider's constrained joints back to the actual skinned mesh.
   function airborne(f: Tumble) {
-    const local = f.joints.map(({ pos: v }) => new V(v.x - f.riderX, v.y, v.z + f.riderS - f.origin))
+    const local = f.joints.map(({ pos: v }) => v.clone().sub(at(f.riderS, f.riderX)))
     const [hips, top, head] = local
     const line = top.clone().sub(hips).normalize()
     const width = local[9].clone().sub(local[3]).projectOnPlane(line).normalize()
@@ -80,62 +72,24 @@ function poseRig(rider: T.Object3D) {
       airborne(b.fall)
       return
     }
-    const lean = b.tilt
-    const grounded = 1 - clamp01((b.v - 0.45) / 5.2)
-    const mount = clamp01((b.invulnerable - 0.61) / 0.49)
-    const tuck = clamp01(b.v / 36 - b.pitch * 3.6 + mount * 0.46)
-    const guarding = clamp01(b.guard * 12)
-    const windup = clamp01((b.swing - 0.42) * 4)
-    const extension = Math.sin(Math.PI * clamp01(b.swing / 0.5)) ** 2
-    const pull = Math.sin(clamp01(b.hit / 0.5) * Math.PI)
-    const brace = b.braking ? Math.min(1, b.v / 7) : 0
-    const hip = new V(
-      -lean * 0.098 - 0.051 * grounded,
-      0.935 - 0.019 * grounded + 0.084 * mount,
-      0.3 + tuck * 0.045 - 0.043 * brace,
-    )
-    const shoulder = new V(
-      -lean * 0.19 +
-        b.side * (0.18 * extension - 0.07 * windup) +
-        b.hurtSide * 0.18 * pull -
-        0.058 * grounded,
-      1.36 +
-        0.042 * grounded +
-        0.035 * brace -
-        0.16 * tuck +
-        0.009 * Math.sin(time * 3) -
-        0.072 * pull +
-        0.075 * extension,
-      -0.035 - 0.11 * tuck + 0.135 * pull + 0.066 * grounded + 0.05 * windup + 0.03 * brace,
-    )
-    const neck = shoulder.clone().add(new V(-lean * 0.03, -0.006, -0.068))
-    const twist =
-      (extension * 0.57 - windup * 0.46) * b.side +
-      b.hurtSide * pull * 0.35 +
-      guarding * b.guardSide * 0.26
-    const pelvis = up.clone().lerp(shoulder.clone().sub(hip).normalize(), 0.33).normalize()
-    set('hips', hip, hip.clone().addScaledVector(pelvis, 0.15), 0.15)
-    set('spine', hip.clone().add(new V(0, 0.06, -0.04)), shoulder, 0.46, twist)
-    set(
-      'head',
+    const {
+      hips: hip,
+      shoulders: shoulder,
       neck,
-      neck.clone().add(new V(-lean * 0.025, 0.343, -0.04)),
-      0.37,
-      -lean * 0.4 - b.steer * 0.21 - b.side * extension * 0.58 + 0.08 * grounded * Math.sin(time * 0.95),
-    )
+      head,
+      look,
+      twist,
+      extension,
+      limb,
+    } = samplePose(b, time, finishing)
+    const pelvis = up.clone().lerp(shoulder.clone().sub(hip).normalize(), 0.33).normalize()
+    set('hips', hip, hip.clone().addScaledVector(pelvis, 0.15), 0.15, twist * 0.23)
+    set('spine', hip.clone().add(new V(0, 0.06, -0.04)), shoulder, 0.46, twist)
+    set('head', neck, head, 0.37, look)
     for (const k of [-1, 1]) {
       const side = k < 0 ? 'L' : 'R'
-      const start = shoulder.clone().add(new V(k * 0.21, -0.025, 0).applyAxisAngle(up, twist))
-      const hand = new V(k * 0.308, 1.262, -0.308)
-      if (b.side === k) {
-        hand.lerp(start.clone().add(new V(k * 0.16, 0.11, -0.22)), windup)
-        hand.lerp(start.clone().add(new V(k * 0.58, 0.08, -0.038)), extension)
-      }
-      if (k === b.guardSide) hand.lerp(neck.clone().add(new V(k * 0.164, 0.17, -0.16)), guarding)
-      hand.lerp(start.clone().add(new V(k * 0.38, 0.071, -0.11)), pull * 0.75)
-      if (finishing && k < 0) hand.lerp(start.clone().add(new V(-0.18, 0.53, 0.08)), clamp01(time * 2))
-      hand.sub(start).clampLength(0.1, 0.586).add(start)
-      const elbow = bend(start, hand, 0.312, 0.281, new V(k * 0.84, -0.68, 0.57))
+      const { start, hand, armPole, thigh, foot, kneePole } = limb(k)
+      const elbow = bend(start, hand, 0.312, 0.281, armPole)
       set('upper_arm_' + side, start, elbow, 0.312)
       const dir = hand.clone().sub(elbow).normalize()
       const width = grip[k < 0 ? 0 : 1]
@@ -149,49 +103,14 @@ function poseRig(rider: T.Object3D) {
       set('forearm_' + side, elbow, hand, 0.281, roll * 0.2)
       set('wrist_mid_' + side, elbow, hand, 0.281, roll * 0.65)
       set('wrist_' + side, elbow, hand, 0.281, roll)
-      const thigh = hip.clone().add(new V(k * 0.14, 0, 0))
-      const foot = new V(k * 0.315, 0.46, 0.25)
-      if (k < 0) foot.lerp(new V(-0.393, 0.139, 0.34), Math.max(grounded, mount * 0.8))
-      if (!b.braking) foot.z += 0.02 * tuck
-      const knee = bend(
-        thigh,
-        foot,
-        0.43,
-        0.42,
-        new V(k * (0.47 + Math.max(0, -k * lean) * 0.6), -0.1, -1),
-      )
+      const knee = bend(thigh, foot, 0.43, 0.42, kneePole)
       set('thigh_' + side, thigh, knee, 0.43)
       set('shin_' + side, knee, foot, 0.42)
     }
   }
 }
 
-function bib(number: string) {
-  const map = painted(512, 512, (g) => {
-    g.textAlign = 'center'
-    g.font = 'italic 800 94px "Barlow Condensed"'
-    for (const x of [128, 384]) {
-      g.fillStyle = '#15181c'
-      g.fillRect(x - 54, 186, 108, 160)
-      g.fillStyle = '#eae6d7'
-      for (const yy of [183, 190, 337, 344]) g.fillRect(x - 56, yy, 112, 3)
-      g.save()
-      g.font = 'italic 800 22px "Barlow Condensed"'
-      g.fillText('REDLINE', x, 210)
-      g.restore()
-      g.fillStyle = '#171a1f'
-      g.beginPath()
-      g.roundRect(x - 47, 211, 94, 111, 9)
-      g.fill()
-      g.fillStyle = '#fff6da'
-      g.fillText(number, x, 299, 80)
-    }
-  })
-  map.flipY = false
-  return texture(map)
-}
-
-function outfit(root: T.Object3D, tint: T.Color, number?: string) {
+function outfit(root: T.Object3D, tint: T.Color) {
   root.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
     o.castShadow = true
@@ -201,10 +120,7 @@ function outfit(root: T.Object3D, tint: T.Color, number?: string) {
       const suit = new T.MeshStandardNodeMaterial()
       const pattern = texture(m.map!)
       const fabric = pattern.rgb.mul(mix(vec3(1), vec3(tint.r, tint.g, tint.b), pattern.a))
-      if (m.name === 'Jacket leather' && number) {
-        const numberPlate = bib(number)
-        suit.colorNode = mix(fabric, numberPlate.rgb, numberPlate.a)
-      } else suit.colorNode = fabric
+      suit.colorNode = fabric
       suit.side = m.side
       suit.normalMap = m.normalMap
       suit.roughnessNode = pattern.r.mul(0.22).add(0.39)
@@ -262,7 +178,7 @@ export async function garage(scene: T.Scene) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [person, motor, sedan] = await Promise.all(
     ['rider', 'ratchet', 'sedan'].map(
-      async (asset) => (await loader.loadAsync('./art/' + asset + '.glb')).scene,
+      async (asset) => (await loader.loadAsync('./art/' + asset + '.glb?v=4')).scene,
     ),
   )
   function group(parent: T.Object3D) {
@@ -270,7 +186,7 @@ export async function garage(scene: T.Scene) {
     parent.add(root)
     return root
   }
-  const riders = ['#ff5317', '#26a2c7', '#ffcc4a', '#dee3da'].map((color, i) => {
+  const riders = ['#f33916', '#26a2c7', '#ffcc4a', '#dee3da'].map((color, i) => {
     const root = group(scene),
       body = group(root),
       doll = group(scene)
@@ -280,9 +196,11 @@ export async function garage(scene: T.Scene) {
       rider = clone(person)
     const pose = poseRig(rider)
     body.add(bike, rider)
-    outfit(body, new T.Color(color), ['07', '19', '42', '86'][i])
+    const number = ['07', '19', '42', '86'][i]
+    outfit(body, new T.Color(color))
+    leathers(rider, new T.Color(color), number)
     const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
-    const lamps = custom(body, wheels, new T.Color(color), ['07', '19', '42', '86'][i])
+    const lamps = custom(body, wheels, new T.Color(color), number)
     const beam = decal(root, yellowLight, 3.25, 6.95, 0.17, true)
     beam.position.set(0, 0.042, -3.72)
     const pool = decal(root, redLight, 0.54, 3.6, 0.62, true)
@@ -300,7 +218,7 @@ export async function garage(scene: T.Scene) {
       return nitro
     })
     return (b: Bike, r: Sprint) => {
-      root.visible = i === 0 || (r.phase !== 'grid' && r.phase !== 'finish' && b.s < 285)
+      root.visible = i === 0 || (r.phase !== 'grid' && r.phase !== 'finish' && b.s < 270)
       const fall = b.fall
       doll.visible = root.visible && !!fall
       if (!root.visible) return
@@ -308,36 +226,68 @@ export async function garage(scene: T.Scene) {
       if (!fall && rider.parent !== body) body.add(rider)
       if (fall) {
         doll.position.copy(at(fall.riderS, fall.riderX))
-        doll.rotation.set(Math.atan(grade(fall.riderS)), -heading(fall.riderS), 0, 'YXZ')
-        ragShadow.material.opacity = 0.8 * clamp01(1.2 - fall.joints[0].pos.y)
+        doll.rotation.set(0, 0, 0)
+        ragShadow.material.opacity = 0.8 * clamp01(1.2 + elevation(fall.riderS) - fall.joints[0].pos.y)
       }
       const s = fall ? fall.s : b.s + r.coast
       root.position.copy(at(s, fall ? fall.x : b.x))
       root.rotation.set(Math.atan(grade(s)), -heading(s), 0, 'YXZ')
       const roll = fall ? fall.rock : b.tilt
-      body.rotation.set(fall ? fall.vy * 0.04 : b.pitch, -(fall ? fall.turn : b.yaw), roll, 'YXZ')
-      body.position.y = fall
-        ? fall.bikeHeight + 0.28 * Math.abs(Math.sin(roll))
-        : 0.11 * (1 - Math.cos(roll)) + 0.003 * Math.sin(s * 3.8) + Math.abs(b.pitch) * 0.46
-      for (const wheel of wheels) wheel.rotation.x = -(fall ? b.s + fall.spin : s) / 0.34
-      wheels[0].rotation.y = -b.steer * 0.11
+      body.rotation.set(-b.pitch, -b.yaw, roll, 'YXZ')
+      const bounce = 0.003 * Math.sin(s * 3.8) - b.compression * 0.52
+      const curb = floorHeight(s, b.x) - elevation(s)
+      body.position.y = 0.105 * (1 - Math.cos(roll)) + bounce + curb
+      if (fall) {
+        root.rotation.set(0, 0, 0)
+        root.position.set(fall.position.x, elevation(s), fall.position.z)
+        body.position.y = fall.position.y - root.position.y
+        body.quaternion.copy(fall.rotation)
+        ao.position.y = 0.026
+        ao.rotation.z = -fall.turn - heading(s)
+      } else {
+        ao.position.y = 0.026 + curb
+        ao.rotation.z = -b.yaw
+      }
+      // Front dive and rear squat move the chassis independently. Keep
+      // the wheels planted, including under acceleration and braking.
+      for (const wheel of wheels) {
+        wheel.rotation.x = -(b.travel + (fall?.spin ?? 0)) / 0.34
+        wheel.position.y = fall
+          ? 0.34
+          : 0.34 - (bounce + wheel.position.z * Math.sin(b.pitch)) / Math.cos(roll)
+      }
+      wheels[0].rotation.order = 'YXZ'
+      wheels[0].rotation.y = -b.fork
       pool.visible = !fall
       beam.visible = !fall
-      beam.position.x = 3.7 * Math.sin(b.yaw) - 0.86 * Math.sin(roll)
+      beam.position.set(
+        3.72 * Math.sin(b.yaw) - 0.86 * Math.sin(roll),
+        0.042 + curb,
+        -3.72 * Math.cos(b.yaw),
+      )
       beam.rotation.z = -b.yaw
       pool.rotation.z = -b.yaw
-      pool.position.x = -Math.sin(roll) * 0.63 - 1.5 * Math.sin(b.yaw)
+      pool.position.set(
+        -Math.sin(roll) * 0.63 - 1.58 * Math.sin(b.yaw),
+        0.028 + curb,
+        1.58 * Math.cos(b.yaw),
+      )
       pool.material.opacity = b.braking ? 0.95 : 0.54
-      ao.rotation.z = -(fall ? fall.turn : b.yaw)
-      for (const patch of contacts) {
+      for (const [axle, patch] of contacts.entries()) {
         patch.visible = !fall
-        patch.position.x = -Math.sin(roll) * 0.14 - patch.position.z * Math.sin(b.yaw)
+        const z = wheels[axle].position.z
+        patch.position.set(
+          -Math.sin(roll) * 0.14 - z * Math.sin(b.yaw),
+          0.024 + curb,
+          z * Math.cos(b.yaw),
+        )
+        patch.rotation.z = -b.yaw
       }
       for (const jet of jets) {
         jet.visible = i === 0 && r.boosting
         jet.material.opacity = 1.9 + 0.54 * Math.sin(83 * r.clock)
       }
-      lamps(b.braking, i === 0 && r.boosting)
+      lamps(b.braking, i === 0 && r.boosting, b.fork)
       pose(b, r.phase === 'finish' ? r.roll : r.clock, r.phase === 'finish' && i === 0 && r.place === 1)
     }
   })
@@ -354,13 +304,13 @@ export async function garage(scene: T.Scene) {
       light(root, redLight, 0.65, 0.32, 1.34).position.set(0.64 * side, 0.79, 2.15)
       decal(root, redLight, 0.64, 3.1, 0.38, true).position.set(0.64 * side, 0.034, 2.38)
     }
-    return (s: number, x: number, reverse: boolean) => {
+    return (s: number, x: number, reverse: boolean, yaw: number) => {
       root.visible = s < 290 && s > -12
       if (!root.visible) return
       root.position.copy(at(s, x, -0.026))
       root.rotation.set(
         Math.atan(grade(s)) * (reverse ? -1 : 1),
-        -heading(s) + (reverse ? Math.PI : 0),
+        -heading(s) - yaw + (reverse ? Math.PI : 0),
         0,
         'YXZ',
       )
@@ -369,6 +319,6 @@ export async function garage(scene: T.Scene) {
   return (race: Sprint) => {
     riders[0](race.you, race)
     race.pack.forEach((b, i) => riders[i + 1](b, race))
-    race.cars.forEach((c, i) => cars[i](c.s, c.x, c.v < 0))
+    race.cars.forEach((c, i) => cars[i](c.s, c.x, c.reverse ?? c.v < 0, c.yaw ?? 0))
   }
 }

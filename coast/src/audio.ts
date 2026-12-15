@@ -3,6 +3,7 @@ export class Sound {
   engine?: AudioContext
   bus?: GainNode
   enabled = true
+  private skid?: { gain: GainNode; band: BiquadFilterNode }
   clips = new Map<string, AudioBuffer>()
   loops = new Map<string, { src: AudioBufferSourceNode; volume: GainNode }>()
   unlock() {
@@ -14,6 +15,20 @@ export class Sound {
     const master = (this.bus = audio.createGain())
     master.gain.value = this.enabled ? 0.67 : 0
     master.connect(audio.destination)
+    const rubber = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
+    const noise = rubber.getChannelData(0)
+    for (let i = 0; i < noise.length; i++) noise[i] = 2 * Math.random() - 1
+    const skid = audio.createBufferSource(),
+      band = audio.createBiquadFilter(),
+      gain = audio.createGain()
+    skid.buffer = rubber
+    skid.loop = true
+    band.type = 'bandpass'
+    band.Q.value = 7
+    gain.gain.value = 0
+    skid.connect(band).connect(gain).connect(master)
+    skid.start()
+    this.skid = { gain, band }
     for (const key of ['phantom_idle', 'phantom_high', 'wind', 'crash', 'hit_1', 'swing', 'shift']) {
       void fetch('./audio/' + key + '.mp3')
         .then((r) => r.arrayBuffer())
@@ -82,7 +97,13 @@ export class Sound {
     const a = this.engine
     if (!a) return
     const active = (r.phase === 'count' || r.phase === 'run') && !r.you.fall
-    const speed = r.you.v
+    const speed = Math.abs(r.you.v)
+    if (this.skid) {
+      const { band, gain } = this.skid
+      const slip = Math.min(1, r.you.slide * 0.42 + Math.abs(r.you.slip) + (r.you.braking ? 0.22 : 0))
+      band.frequency.setTargetAtTime(550 + speed * 28 + r.you.slide * 380, a.currentTime, 0.04)
+      gain.gain.setTargetAtTime(active ? slip * Math.min(0.97, speed / 19) : 0, a.currentTime, 0.055)
+    }
     const gear = Math.min(4, Math.floor(speed / 11))
     for (const [k, loop] of this.loops) {
       const rpm = (speed - gear * 7.7) / 19

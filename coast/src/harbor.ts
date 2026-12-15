@@ -4,18 +4,23 @@ import { positionLocal, sin, uniform, vec3, uv } from 'three/tsl'
 import { at, grade, heading } from './road'
 import { label, light, yellowLight } from './paint'
 
+import {
+  streets,
+  junction,
+  shopOffset,
+  shops,
+  palmSites,
+  inTown,
+  planters,
+  coastPalms,
+} from './layout.ts'
+export { inTown } from './layout.ts'
 const { PI, cos } = Math
-const streets = [
-  [-18, 36],
-  [67, 140],
-  [171, 250],
-]
-export const inTown = (s: number) => streets.some(([start, end]) => s >= start && s < end)
 export const setback = (s: number) =>
   Math.max(
     ...streets.map(([start, end]) => T.MathUtils.smoothstep(Math.min(s - start, end - s), -12, 0)),
   )
-const junction = 119
+
 function tile(g: T.BufferGeometry, index: number) {
   const uv = g.attributes.uv
   for (let i = 0; i < uv.count; i++) {
@@ -80,7 +85,7 @@ export async function harbor(scene: T.Scene, low: boolean) {
   )
   function shop(s: number, i: number, side: number, width: number, height: number) {
     const yaw = -heading(s) - (side * PI) / 2
-    const base = at(s, side * (8.55 + 0.37 * cos(s)), 0.14)
+    const base = at(s, side * shopOffset(s), 0.14)
     const piece = (g: T.BufferGeometry, m: T.Material) => add(g, m, base, yaw)
     piece(tile(cube(width, height + 1, 7.3, 0, height * 0.5 - 0.5, -3.65), i), stucco)
     piece(cube(width + 0.43, 0.25, 7.98, 0, height, -3.65), tileRed)
@@ -127,28 +132,8 @@ export async function harbor(scene: T.Scene, low: boolean) {
       piece(cube(0.28, 0.11, 0.34, x, 1.85, 0.23), iron)
     }
   }
-  for (const [s, i, w, h] of [
-    [2, 3, 11, 10],
-    [13, 1, 10.8, 11.6],
-    [22.4, 0, 8.5, 10.1],
-    [30.2, 2, 8, 9.5],
-    [73, 1, 10.2, 10],
-    [83.4, 3, 10.6, 11.3],
-    [93, 0, 10.4, 10.1],
-    [101.5, 2, 10.8, 10.4],
-    [110, 1, 10.4, 11.7],
-    [128, 3, 10, 10.5],
-    [137, 0, 9, 9.7],
-    [179, 2, 11.5, 10.5],
-    [189, 1, 9, 11.2],
-    [199, 0, 11, 10],
-    [210, 3, 11, 10.3],
-    [222, 2, 11.8, 11.7],
-    [233, 1, 10.4, 10.4],
-    [244, 0, 10.7, 11.2],
-  ])
-    shop(s, i, 1, w, h)
-  // Paved shoulder. The fenced side street behind the race barrier is scenery.
+  for (const [s, i, w, h] of shops) shop(s, i, 1, w, h)
+  // Keep the marina entrance clear of bollards.
   for (const [start, end] of streets)
     for (let s = start; s < end; s++) {
       const exit = Math.abs(s + 0.5 - junction) < 3.5
@@ -156,7 +141,7 @@ export async function harbor(scene: T.Scene, low: boolean) {
         add(g.rotateX(Math.atan(grade(s))), m, at(s + 0.5, x, y), -heading(s + 0.5))
       slab(cube(12, 0.74, 1.52), exit ? iron : stone, 11.81, exit ? -0.36 : -0.25)
       if (!exit) slab(cube(0.34, 0.24, 1.13), s % 5 === 0 ? tileRed : sand, 5.79, 0.035)
-      if (s % 3 === 0) {
+      if (!exit && s % 3 === 0) {
         slab(new T.CylinderGeometry(0.081, 0.118, 1.06, 8), iron, 5.85, 0.57)
         slab(new T.CylinderGeometry(0.093, 0.093, 0.095, 8), lamp, 5.85, 0.93)
       }
@@ -202,16 +187,23 @@ export async function harbor(scene: T.Scene, low: boolean) {
       add(leaf.rotateX(cos(k) * 0.72).rotateZ((k % 3) * 0.49 - 0.54), leaves, crown, k * 2.4 + s)
     }
   }
-  for (const s of [7, 20, 35, 69, 82, 104, 134, 174, 185, 203, 224]) palm(s, 6.72, 5.47 + 0.9 * cos(s))
-  for (const s of [22, 64, 78, 128, 148, 181, 216]) palm(s, -6.55, 6.1 + cos(s))
+  for (const s of palmSites) palm(s, 6.72, 5.47 + 0.9 * cos(s))
+  for (const s of coastPalms) palm(s, -6.55, 6.1 + cos(s))
   for (let s = 1; s < 245; s += low ? 3.6 : 2.3) {
     bush(at(s, -6.64, -0.18), s % 9 > 5 ? 3 : 2, 2.7, 1.42 + 0.54 * cos(s), -heading(s))
-    if (inTown(s)) {
-      if (Math.abs(s - junction) > 5 && s % 7 < 2.8) {
-        add(cube(0.72, 0.51, 1.7), tileRed, at(s, 6.53, 0.33), -heading(s))
-        bush(at(s, 6.53, 0.54), 1, 1.92, 1.63, -heading(s))
-      }
-    } else bush(at(s, 6.43, 0.01), s % 8 < 4 ? 3 : 1, 2.69, 2.06, -heading(s))
+    if (!inTown(s)) bush(at(s, 6.43, 0.01), s % 8 < 4 ? 3 : 1, 2.69, 2.06, -heading(s))
+  }
+  for (const s of planters) {
+    add(cube(0.72, 0.51, 1.7), tileRed, at(s, 6.53, 0.33), -heading(s))
+    bush(at(s, 6.53, 0.54), 1, 1.92, 1.63, -heading(s))
+  }
+  for (const dir of [-1, 1]) {
+    add(
+      cube(14.4, 1.21, 0.35),
+      stone,
+      at(junction, 15.12, 0.56 + dir * 0.04).add(at(junction + dir * 3.35).sub(at(junction))),
+      a,
+    )
   }
   // Shared wind shader bends only the free bottom point of each pennant.
   const time = uniform(0)

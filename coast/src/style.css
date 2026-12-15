@@ -773,3 +773,46 @@ time {
 #touch.exhausted [data-input='guard'] {
   opacity: 0.5;
 }
+#touch [data-input='drift'] {
+  width: clamp(42px, 7vw, 76px);
+}
+#touch [data-input='reset'] {
+  position: fixed;
+  top: var(--my);
+  right: calc(var(--mx) + 54px);
+  width: 42px;
+  height: 42px;
+  font-size: 13px;
+}
+@media (max-width: 1020px) {
+  #keys {
+    font-size: clamp(10px, 1.35vw, 13px);
+    gap: 1.2vw;
+  }
+  footer {
+    gap: 1em;
+  }
+  #keys {
+    flex-wrap: wrap;
+  }
+  #keys span,
+  footer a {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 650px) {
+  #touch div {
+    gap: 1vw;
+  }
+  #touch button {
+    width: 9vw;
+  }
+  #touch div:nth-child(2) button,
+  #touch [data-input='drift'] {
+    width: 8vw;
+    font-size: 12px;
+  }
+}
+#touch button:disabled {
+  opacity: 0.45;
+}

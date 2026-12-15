@@ -19,7 +19,9 @@ class Button extends EventTarget {
 }
 
 function setup(touch) {
-  const buttons = ['left', 'right', 'brake', 'boost', 'attack', 'guard'].map((n) => new Button(n))
+  const buttons = ['left', 'right', 'brake', 'boost', 'attack', 'guard', 'drift', 'reset'].map(
+    (n) => new Button(n),
+  )
   globalThis.window = new EventTarget()
   globalThis.document = {
     body: { classList: { toggle() {}, add() {} } },
@@ -49,6 +51,8 @@ test('three simultaneous pointers, cancellation, lost capture, pause and brake',
     gas: true,
     attack: true,
     boost: true,
+    drift: false,
+    reset: false,
     guard: false,
     brake: false,
   })
@@ -69,6 +73,8 @@ test('three simultaneous pointers, cancellation, lost capture, pause and brake',
     gas: true,
     attack: false,
     boost: false,
+    drift: false,
+    reset: false,
     guard: false,
     brake: false,
   })
@@ -105,6 +111,8 @@ test('standard gamepad axes, triggers and edge-triggered Start/B', (t) => {
   pad.axes[0] = -0.8
   assert.deepEqual(inputs.read(), {
     steer: -0.8,
+    drift: false,
+    reset: false,
     guard: false,
     brake: false,
     gas: true,
@@ -127,6 +135,8 @@ test('touch guard can be cancelled independently of steering and throttle', () =
   assert.deepEqual(inputs.read(), {
     steer: -1,
     gas: true,
+    drift: false,
+    reset: false,
     guard: true,
     attack: false,
     boost: false,
@@ -146,6 +156,8 @@ test('keyboard guard and brake release, and clearing inputs on pause', () => {
   assert.deepEqual(inputs.read(), {
     steer: 1,
     gas: false,
+    drift: false,
+    reset: false,
     guard: true,
     attack: false,
     boost: false,
@@ -158,4 +170,26 @@ test('keyboard guard and brake release, and clearing inputs on pause', () => {
   inputs.clear()
   assert.equal(inputs.read().steer, 0)
   assert.equal(inputs.read().gas, false)
+})
+
+test('drift and reset work on keyboard, touch, and standard pad and release on cancel', (t) => {
+  const { inputs, buttons } = setup(false)
+  inputs.keys.add('KeyX')
+  inputs.keys.add('KeyR')
+  assert.ok(inputs.read().drift && inputs.read().reset)
+  inputs.clear()
+  buttons[6].down(10)
+  buttons[7].down(11)
+  assert.ok(inputs.read().drift && inputs.read().reset)
+  buttons[6].onpointercancel({ pointerId: 10 })
+  assert.ok(!inputs.read().drift && inputs.read().reset)
+  inputs.clear()
+  const pad = { axes: [0], buttons: [{}, {}, { pressed: true }, { pressed: true }] }
+  Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true })
+  t.after(() => {
+    delete navigator.getGamepads
+  })
+  assert.ok(inputs.read().drift && inputs.read().reset)
+  pad.buttons[2].pressed = pad.buttons[3].pressed = false
+  assert.ok(!inputs.read().drift && !inputs.read().reset)
 })

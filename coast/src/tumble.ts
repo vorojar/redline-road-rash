@@ -1,12 +1,14 @@
-import { Vector3 as V } from 'three'
-import { grade, heading } from './track.ts'
-
-// A road-space frame is shared by the ragdoll and the bike. Minus Z is forward.
-// The solver advances with the simulation, independently of rendering cadence.
-type Joint = { pos: V; prev: V; radius: number; invMass: number }
-type Link = { a: Joint; b: Joint; length: number; stiffness: number; slack: number }
-export const STEP = 1 / 120
+import { bend, type pose } from './motion.ts'
+import { Euler, Quaternion, Vector3 as V } from 'three'
+import R from '@dimforge/rapier3d-compat'
+import { at, heading, locate, wrap, elevation } from './road.ts'
+import { Circuit, STEP } from './physics.ts'
+export { STEP }
 export const RECOVERY = 2.6
+type Joint = { pos: V; radius: number; body: R.RigidBody; invMass: number }
+type Link = { a: Joint; b: Joint; length: number; stiffness: number; slack: number }
+const origin = { x: 0, y: 0, z: 0 }
+const up = new V(0, 1, 0)
 export class Tumble {
   age = 0
   s: number
@@ -14,51 +16,118 @@ export class Tumble {
   side: number
   speed: number
   turn: number
-  vx: number
   spin = 0
   slide = 0
   rock = 0
-  vy = 1.4
   bikeHeight = 0
   joints: Joint[] = []
   links: Link[] = []
   origin: number
-  constructor(station: number, x: number, speed: number, side: number, tilt: number, yaw: number) {
-    this.s = station
-    this.x = x
-    this.origin = station
+  riderS: number
+  riderX: number
+  rotation = new Quaternion()
+  position = new V()
+  private id: number
+  private machine: R.RigidBody
+  private field: Circuit
+  constructor(
+    field: Circuit,
+    station: number,
+    x: number,
+    speed: number,
+    side: number,
+    tilt: number,
+    yaw: number,
+    initial: ReturnType<typeof pose>,
+    exitVelocity?: V,
+  ) {
+    this.field = field
+    this.id = field.allocate()
+    this.s = this.riderS = this.origin = station
+    this.x = this.riderX = x
     this.side = side
-    this.rock = tilt
     this.turn = yaw
-    this.speed = Math.min(17, speed * 0.59)
-    this.vx = side * 3.25
-    const joint = (dx: number, y: number, z: number, radius: number, mass: number) => {
-      const pos = new V(dx, y, z)
-        .applyAxisAngle(new V(0, 0, 1), tilt)
-        .applyAxisAngle(new V(0, 1, 0), -yaw)
-      pos.x += x
-      // Angular impulse about the hips, with stronger forward rotation at high speed.
-      const spin = Math.min(8.3, 2 + speed * 0.21)
-      const vel = new V(
-        side * (4.3 + (y - 0.95) * 2.8) + dx,
-        3.12 + (z - 0.12) * spin - side * dx * 2.8,
-        -Math.min(22, speed * 0.74) - (y - 0.95) * spin,
+    this.speed = Math.abs(speed)
+    const road = at(station, x)
+    const angle = heading(station) + yaw
+    const rot = new Quaternion().setFromEuler(new Euler(0, -angle, tilt, 'YXZ'))
+    this.rotation.copy(rot)
+    this.position.copy(road)
+    const inertial = new V(
+      0,
+      0,
+      -Math.sign(speed) * Math.min(24, Math.abs(speed) * 0.76),
+    ).applyAxisAngle(up, -angle)
+    const away = new V(side, 0, 0).applyAxisAngle(up, -heading(station))
+    // Carry the solver's post-contact tangent into the wreck. The rider keeps
+    // part of the incident momentum, particularly on a frontal impact.
+    if (exitVelocity) inertial.lerp(exitVelocity.clone().clampLength(0, 26), 0.74)
+    const v = (exitVelocity ?? inertial)
+      .clone()
+      .clampLength(0, 26)
+      .multiplyScalar(0.73)
+      .addScaledVector(away, 2.05)
+    const center = road.clone().add(new V(0, 0.61, 0).applyQuaternion(rot))
+    const angular = new V(-0.7, side * 2.14, -side * 4.7).applyAxisAngle(up, -angle)
+    const frame = field.world.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(center.x, center.y + 0.045, center.z)
+        .setRotation(rot)
+        .setLinvel(v.x, 1.35, v.z)
+        .setAngvel(angular)
+        .setAngularDamping(0.82)
+        .setLinearDamping(0.38)
+        .setCcdEnabled(true),
+    )
+    this.machine = frame
+    const part = (d: R.ColliderDesc, mass: number) =>
+      field.debris(frame, d.setMass(mass).setFriction(0.82).setRestitution(0.18), this.id, '倒地摩托')
+    part(R.ColliderDesc.roundCuboid(0.19, 0.232, 0.615, 0.073), 124)
+    part(R.ColliderDesc.roundCuboid(0.285, 0.05, 0.12, 0.04).setTranslation(0, 0.57, -0.39), 9)
+    for (const z of [-0.79, 0.79])
+      part(
+        R.ColliderDesc.cylinder(0.094, 0.339)
+          .setTranslation(0, -0.27, z)
+          .setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }),
+        16,
       )
-      const j = { pos, prev: pos.clone().addScaledVector(vel, -STEP), radius, invMass: 1 / mass }
-      this.joints.push(j)
-      return j
+    const joint = ({ x: dx, y, z }: V, radius: number, mass: number) => {
+      const pos = new V(dx, y, z).applyQuaternion(rot).add(road)
+      const spin = Math.min(8.3, 2 + Math.abs(speed) * 0.21)
+      const vel = new V(dx, 3.12 + (z - 0.12) * spin - side * dx * 2.8, -(y - 0.95) * spin)
+        .applyAxisAngle(up, -angle)
+        .add(inertial)
+        .addScaledVector(away, 3.1 + (y - 0.95) * 2.1)
+      const body = field.world.createRigidBody(
+        R.RigidBodyDesc.dynamic()
+          .setTranslation(pos.x, pos.y, pos.z)
+          .setLinvel(vel.x, vel.y, vel.z)
+          .setLinearDamping(0.49)
+          .lockRotations()
+          .setCcdEnabled(true),
+      )
+      field.debris(
+        body,
+        R.ColliderDesc.ball(radius).setMass(mass).setRestitution(0.18).setFriction(0.95),
+        this.id,
+        '倒地车手',
+      )
+      this.joints.push({ pos, radius, body, invMass: 1 / mass })
     }
     // pelvis, shoulders, helmet, followed by two sets of arm and leg joints.
-    joint(0, 0.95, 0.29, 0.18, 7)
-    joint(0, 1.29, -0.1, 0.19, 8)
-    joint(0, 1.49, -0.2, 0.174, 4)
+    // Seed the simulation from this exact frame, including the bent
+    // knee or extended hand. No intermediate reference pose.
+    joint(initial.hips, 0.18, 7)
+    joint(initial.shoulders, 0.19, 8)
+    joint(initial.neck.clone().lerp(initial.head, 0.46), 0.163, 4)
     for (const k of [-1, 1]) {
-      joint(k * 0.21, 1.29, -0.1, 0.096, 2.5)
-      joint(k * 0.4, 1.08, 0.01, 0.086, 1.25)
-      joint(k * 0.32, 1.23, -0.28, 0.088, 0.82)
-      joint(k * 0.14, 0.94, 0.29, 0.129, 3)
-      joint(k * 0.29, 0.68, -0.014, 0.116, 2.5)
-      joint(k * 0.32, 0.42, 0.29, 0.115, 1.6)
+      const { start, hand, armPole, thigh, foot, kneePole } = initial.limb(k)
+      joint(start, 0.096, 2.5)
+      joint(bend(start, hand, 0.312, 0.281, armPole), 0.086, 1.25)
+      joint(hand, 0.088, 0.82)
+      joint(thigh, 0.129, 3)
+      joint(bend(thigh, foot, 0.43, 0.42, kneePole), 0.116, 2.5)
+      joint(foot, 0.115, 1.6)
     }
     const tie = (i: number, j: number, stiffness = 1, slack = 0, length?: number) => {
       const a = this.joints[i],
@@ -89,59 +158,41 @@ export class Tumble {
     }
     tie(7, 13, 0.27, 0.23, 0.57)
     tie(8, 14, 0.22, 0.36, 0.56)
+    for (const l of this.links) {
+      const k = (30000 * l.stiffness) / (l.a.invMass + l.b.invMass)
+      const joint = R.JointData.spring(l.length, k, Math.sqrt(k) * 1.3, origin, origin)
+      field.world.createImpulseJoint(joint, l.a.body, l.b.body, true)
+    }
   }
-  get riderS() {
-    return this.origin - this.joints[0].pos.z
-  }
-  get riderX() {
-    return this.joints[0].pos.x
+  dispose() {
+    this.field.release(this.id, [this.machine, ...this.joints.map((j) => j.body)])
   }
   advance() {
-    const dt = STEP
-    this.age += dt
-    const old = this.s
-    this.s += this.speed * dt
-    this.speed = Math.max(0, this.speed - (8.4 + grade(this.s) * 9.81) * dt)
-    this.x += this.vx * dt
-    const limit = 5.13 - 1.16 * Math.abs(Math.sin(this.turn)) - 0.27 * Math.abs(Math.sin(this.rock))
-    if (Math.abs(this.x) > limit) {
-      this.x = Math.sign(this.x) * limit
-      if (this.vx * this.x > 0) this.vx *= -0.35
-    }
-    this.vx *= Math.exp(-2.3 * dt)
-    this.turn += this.side * (this.speed * 0.12) * dt - (heading(this.s) - heading(old))
-    this.spin += this.speed * dt
-    this.rock += (-this.side * 1.31 - this.rock) * (1 - Math.exp(-6 * dt))
-    this.vy -= 9.81 * dt
-    this.bikeHeight += this.vy * dt
-    if (this.bikeHeight < 0) {
-      this.vy *= -0.22
-      this.bikeHeight = 0
-    }
-    this.slide += this.speed * dt
+    this.age += STEP
+    if (this.age >= 0.2 && this.age - STEP < 0.2) this.field.separate(this.machine, this.id)
+    const frame = this.machine
+    this.rotation.copy(frame.rotation())
+    this.position.copy(frame.translation()).add(new V(0, -0.61, 0).applyQuaternion(this.rotation))
+    const next = locate(this.position, this.s)
+    this.s = next.s
+    this.x = next.x
+    const e = new Euler().setFromQuaternion(this.rotation, 'YXZ')
+    this.rock = e.z
+    this.turn = wrap(-e.y - heading(this.s))
+    this.bikeHeight = this.position.y - elevation(this.s) - 0.32 * Math.abs(Math.sin(this.rock))
+    const velocity = frame.linvel()
+    this.speed = Math.hypot(velocity.x, velocity.z)
+    this.slide += this.speed * STEP
+    this.spin += this.speed * STEP
+    for (const j of this.joints) j.pos.copy(j.body.translation())
+    const hip = this.joints[0].pos
+    const rider = locate(hip, this.riderS)
+    this.riderS = rider.s
+    this.riderX = rider.x
+    // Springs carry collision impulses. Project residual stretch out of the
+    // render skeleton, so even a severe secondary impact cannot pull a seam apart.
     const delta = new V()
-    for (const j of this.joints) {
-      delta.subVectors(j.pos, j.prev).multiplyScalar(0.997)
-      j.prev.copy(j.pos)
-      j.pos.add(delta)
-      j.pos.y -= 9.81 * dt * dt
-    }
-    // Brace with the wrists and bring the torso up as the slide dies out.
-    if (this.age > 1.98) {
-      const reach = Math.min(1, (this.age - 1.98) / 0.41)
-      for (const [i, height] of [
-        [0, 0.28],
-        [1, 0.61],
-        [2, 0.83],
-        [5, 0.09],
-        [11, 0.09],
-      ]) {
-        const j = this.joints[i]
-        j.pos.y += (height - j.pos.y) * 0.024 * reach
-        j.prev.y += (j.pos.y - j.prev.y) * 0.15 * reach
-      }
-    }
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 8; i++) {
       for (const { a, b, length, stiffness, slack } of this.links) {
         delta.subVectors(b.pos, a.pos)
         const d = delta.length()
@@ -152,23 +203,25 @@ export class Tumble {
         a.pos.addScaledVector(delta, a.invMass)
         b.pos.addScaledVector(delta, -b.invMass)
       }
-      for (const j of this.joints) {
-        const p = j.pos,
-          prev = j.prev
-        if (Math.abs(p.x) > 5.37 - j.radius) {
-          const vx = p.x - prev.x
-          p.x = Math.sign(p.x) * (5.37 - j.radius)
-          prev.x = p.x + vx * 0.28
-        }
-        if (p.y < j.radius) {
-          const dy = p.y - prev.y
-          p.y = j.radius
-          if (dy < 0) prev.y = p.y + dy * 0.25
-          // Tangential friction removes energy only while touching the road.
-          const loss = Math.min(0.23, 0.008 + Math.abs(dy) * 1.3)
-          prev.x += (p.x - prev.x) * loss
-          prev.z += (p.z - prev.z) * loss
-        }
+      for (const j of this.joints) j.pos.y = Math.max(j.pos.y, elevation(this.riderS) + j.radius - 0.01)
+    }
+    if (this.age > 1.91) {
+      for (const [i, height] of [
+        [0, 0.34],
+        [1, 0.68],
+        [2, 0.92],
+        [3, 0.62],
+        [9, 0.62],
+        [5, 0.16],
+        [11, 0.16],
+      ]) {
+        const j = this.joints[i],
+          v = j.body.linvel()
+        const error = elevation(this.riderS) + height - j.pos.y
+        j.body.applyImpulse(
+          { x: 0, y: ((9.81 + error * 172 - v.y * 19) * STEP) / j.invMass, z: 0 },
+          true,
+        )
       }
     }
   }
