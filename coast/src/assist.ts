@@ -1,6 +1,6 @@
-import { pace } from './powertrain.ts'
+import { pace, coastDrag } from './powertrain.ts'
 import type { Bike, Controls, Sprint } from './race.ts'
-import { curvature, heading } from './track.ts'
+import { curvature, heading, grade } from './track.ts'
 const { abs, sign, min, max, atan, atan2, exp, sin, cos } = Math
 const clamp = (v: number, limit: number) => max(-limit, min(limit, v))
 const blend = (v: number, t: number, k: number, dt: number) => v + (t - v) * (1 - exp(-k * dt))
@@ -10,14 +10,18 @@ const blend = (v: number, t: number, k: number, dt: number) => v + (t - v) * (1 
 export function assistedRide(r: Sprint, c: Controls, dt: number) {
   const b = r.you
   const curve = curvature(b.s)
-  const boost = c.boost && !c.brake && !b.guard && b.stun <= 0 && r.fuel > 0
+  const gas = c.gas && !c.brake
+  const boost = gas && c.boost && !b.guard && b.stun <= 0 && r.fuel > 0
   const target = c.brake ? 0 : pace(b.s, b.v, boost) - (b.guard ? 1 : 0)
-  const acceleration = max(
-    -22,
-    min((target - b.v) * 3.2, b.s > 191 ? (boost ? 23 : 14) : boost ? 17 : 9.9),
-  )
-  b.v = max(0, b.v + acceleration * dt)
-  b.braking = acceleration < -2
+  // Bend assist can limit speed while coasting, but never open the throttle.
+  const limit = (target - b.v) * 3.2
+  const power = b.s > 191 ? (boost ? 23 : 14) : boost ? 17 : 9.9
+  const drive = gas ? power : min(0, -coastDrag(b.v) - 9.81 * grade(b.s))
+  const requested = c.brake ? -22 : max(-22, min(limit, drive))
+  const previousSpeed = b.v
+  b.v = max(0, b.v + requested * dt)
+  const acceleration = (b.v - previousSpeed) / dt
+  b.braking = b.v > 0 && (c.brake || (limit < -2 && limit <= drive))
   b.steer = blend(b.steer, c.steer, 17, dt)
   b.slide = blend(b.slide, c.drift && b.v > 8 ? 1 : 0, 10, dt)
   const speed = min(1, b.v / 5)
@@ -29,7 +33,7 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
       const dx = rival.x - b.x
       lateral += clamp((dx - sign(dx) * 1.03) * 7, 2.8)
       // Match a nearby opponent briefly to keep a second strike in reach.
-      if (!boost && !c.brake && !rival.hit && abs(rival.v - b.v) < 5)
+      if (gas && !boost && !rival.hit && abs(rival.v - b.v) < 5)
         b.v = blend(b.v, rival.v + clamp((rival.s - b.s) * 4.8, 4), 6, dt)
     }
   }

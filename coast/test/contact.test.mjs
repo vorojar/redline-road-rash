@@ -27,12 +27,12 @@ test('punch and kick make distinct contact flashes, sound and hit pauses', () =>
   const r = new Sprint(true, 200)
   r.start()
   // Exercise unarmed combos in isolation. An equipped move replaces a kick.
-  r.gear.items=[]
-  for(const rival of r.pack)rival.gear=null
+  r.gear.items = []
+  for (const rival of r.pack) rival.gear = null
   const strikes = []
   for (let i = 0; i < 1800 && r.phase !== 'finish'; i++) {
     const count = r.hits
-    r.tick(STEP, { ...control(), attack: r.time % 0.62 < 0.19 })
+    r.tick(STEP, { ...control(), gas: true, attack: r.time % 0.62 < 0.19 })
     if (r.hits > count) strikes.push([r.events.at(-1), r.hitStop, r.burst.y])
   }
   assert.ok(strikes.some(([cue, delay, y]) => cue === 'impact' && delay === 0.048 && y > 1))

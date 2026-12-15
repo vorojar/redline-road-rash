@@ -85,7 +85,7 @@
         <button class="cta" id="start">
           <span>Start Race</span><svg><use href="#step" /></svg>
         </button>
-        <div class="touchTip">Auto throttle · Brake before turns · Hold Brake to reverse</div>
+        <div class="touchTip">Hold GAS to accelerate · Brake before turns · Hold Brake to reverse</div>
         <p id="record"></p>
       </section>
       <section id="hold">
@@ -118,6 +118,7 @@
     </main>
     <footer>
       <div id="brawlKeys">
+        <span><kbd>W</kbd><kbd>↑</kbd>Throttle</span>
         <span><kbd>SPACE</kbd>Attack</span>
         <span><kbd>K</kbd>Block</span>
         <span><kbd>A</kbd><kbd>D</kbd>Change lanes</span>
@@ -196,6 +197,7 @@
           <svg style="transform: rotate(180deg)"><use href="#arrow" /></svg>
         </button>
         <button data-input="drift">Drift</button>
+        <button data-input="gas" aria-label="Gas">Gas</button>
       </div>
       <div>
         <button data-input="guard" aria-label="Block">

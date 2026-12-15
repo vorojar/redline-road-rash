@@ -74,7 +74,7 @@ export class Inputs {
       Number(held('left', 'KeyA', 'ArrowLeft') || pressed(14))
     return {
       steer: digital || (Math.abs(axis) > 0.14 ? axis : 0),
-      gas: !brake && (this.touch || pressed(7) || held('gas', 'KeyW', 'ArrowUp')),
+      gas: !brake && (pressed(7) || held('gas', 'KeyW', 'ArrowUp')),
       brake,
       boost: held('boost', 'ShiftLeft', 'ShiftRight') || pressed(5),
       drift: held('drift', 'KeyX') || pressed(2),

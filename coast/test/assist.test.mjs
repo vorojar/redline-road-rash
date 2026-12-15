@@ -10,7 +10,7 @@ function simulate(input, check) {
     swung = false
   try {
     for (let i = 0; i < 1900 && r.phase !== 'finish'; i++) {
-      r.tick(STEP, { ...control(), ...input(r) })
+      r.tick(STEP, { ...control(), gas: true, ...input(r) })
       const p = r.you
       if (p.braking && p.s < 110) braked = true
       if (!swung && p.swing > 0 && p.kick) kicks++
@@ -25,7 +25,7 @@ function simulate(input, check) {
     r.dispose()
   }
 }
-test('zero input starts, brakes for bends and reaches 200 m without crashing', () => {
+test('holding only the throttle starts, brakes for bends and reaches 200 m without crashing', () => {
   simulate(
     () => ({}),
     (r, kicks, braked) => {
@@ -37,7 +37,7 @@ test('zero input starts, brakes for bends and reaches 200 m without crashing', (
     },
   )
 })
-test('attack alone selects a side and chains punches into kicks and knockouts', () => {
+test('attack while accelerating selects a side and chains punches into kicks and knockouts', () => {
   simulate(
     (r) => ({ attack: r.time % 0.62 < 0.19 }),
     (r, kicks) => {
@@ -55,7 +55,7 @@ for (const [steer, reason, carIndex] of [
     r.start()
     try {
       let warning = false
-      const c = { ...control(), steer }
+      const c = { ...control(), gas: true, steer }
       for (let i = 0; i < 1300 && !r.impacts; i++) {
         r.tick(STEP, c)
         if (r.hazard) warning = true
@@ -72,7 +72,7 @@ for (const [steer, reason, carIndex] of [
       const fall = r.you.fall
       for (let i = 0; i < 80; i++) r.tick(STEP, control())
       assert.ok(fall.joints[0].pos.distanceTo(fall.position) > 0.5)
-      for (let i = 0; i < 1750 && r.phase !== 'finish'; i++) r.tick(STEP, control())
+      for (let i = 0; i < 1750 && r.phase !== 'finish'; i++) r.tick(STEP, { ...control(), gas: true })
       assert.equal(r.phase, 'finish')
       assert.equal(r.you.s, 200)
       assert.equal(r.falls, 1)
@@ -102,7 +102,7 @@ test('a side scrape slows and deflects the rider without a forced fall', () => {
   r.cars = [{ s: 20, x: 3.58, v: 16 }]
   Object.assign(r.you, { s: 20, x: 2.05, v: 16 })
   try {
-    for (let i = 0; i < 330 && !r.impacts; i++) r.tick(STEP, { ...control(), steer: 1 })
+    for (let i = 0; i < 330 && !r.impacts; i++) r.tick(STEP, { ...control(), gas: true, steer: 1 })
     assert.equal(r.crashLabel, 'Side impact')
     assert.equal(r.impacts, 1)
     assert.ok(r.you.shove < 0 && r.you.v < 16 && r.you.v > 0)
@@ -123,8 +123,88 @@ test('brake holds still without reversing, pause freezes and restarting keeps as
   assert.equal(r.time, t)
   r.resume()
   r.tick(STEP, control())
+  assert.equal(r.you.v, 0)
+  r.tick(STEP, { ...control(), gas: true })
   assert.ok(r.you.v > 0)
   r.start()
   assert.ok(r.assisted && r.time === 0 && r.hits === 0)
   r.dispose()
+})
+
+test('assisted launch waits for throttle even with steering, boost and attack held', () => {
+  const r = new Sprint()
+  r.start()
+  try {
+    const grid = r.pack.map((b) => b.s)
+    for (let i = 0; i < 600; i++) r.tick(STEP, { ...control(), steer: 1, attack: true, boost: true })
+    assert.equal(r.phase, 'run')
+    assert.equal(r.time, 0)
+    assert.equal(r.you.s, 0)
+    assert.equal(r.you.v, 0)
+    assert.equal(r.fuel, 1)
+    assert.deepEqual(
+      r.pack.map((b) => b.s),
+      grid,
+    )
+    r.tick(STEP, { ...control(), gas: true })
+    assert.ok(r.you.v > 0 && r.time > 0)
+  } finally {
+    r.dispose()
+  }
+})
+
+test('releasing throttle coasts to rest without a boost or a rival pulling the bike along', () => {
+  const r = new Sprint()
+  r.start()
+  try {
+    for (let i = 0; i < 366; i++) r.tick(STEP, { ...control(), gas: true })
+    const start = r.you.s,
+      speed = r.you.v
+    const fuel = r.fuel
+    r.tick(STEP, { ...control(), boost: true })
+    assert.ok(r.you.v > 0 && r.you.v < speed)
+    assert.equal(r.boosting, false)
+    assert.equal(r.fuel, fuel)
+    assert.equal(r.you.braking, false)
+    r.pack = []
+    r.cars = []
+    for (let i = 0; i < 640; i++) r.tick(STEP, control())
+    assert.ok(r.you.s > start)
+    assert.equal(r.you.v, 0)
+    const stop = r.you.s
+    for (let i = 0; i < 120; i++) r.tick(STEP, { ...control(), boost: true })
+    assert.equal(r.you.s, stop)
+    r.tick(STEP, { ...control(), gas: true })
+    assert.ok(r.you.v > 0)
+  } finally {
+    r.dispose()
+  }
+})
+
+test('braking overrides held throttle and boost, and a remount waits for gas', () => {
+  const r = new Sprint()
+  r.start()
+  r.cars = []
+  r.pack = []
+  try {
+    for (let i = 0; i < 390; i++) r.tick(STEP, { ...control(), gas: true })
+    const speed = r.you.v
+    assert.ok(speed > 9)
+    const brake = { ...control(), gas: true, brake: true, boost: true }
+    r.tick(STEP, brake)
+    assert.ok(r.you.braking && r.you.v < speed)
+    assert.equal(r.boosting, false)
+    for (let i = 0; i < 150; i++) r.tick(STEP, brake)
+    assert.equal(r.you.v, 0)
+    assert.ok(Math.abs(r.you.pitch) < 0.001)
+    for (let i = 0; i < 90; i++) r.tick(STEP, { ...control(), gas: true })
+    r.crash(r.you, 1)
+    for (let i = 0; i < 340; i++) r.tick(STEP, control())
+    assert.equal(r.you.fall, null)
+    assert.equal(r.you.v, 0)
+    r.tick(STEP, { ...control(), gas: true })
+    assert.ok(r.you.v > 0)
+  } finally {
+    r.dispose()
+  }
 })

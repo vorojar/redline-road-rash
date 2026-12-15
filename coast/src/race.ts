@@ -322,11 +322,12 @@ export class Sprint {
     b.hit = 0.35
     b.hurtSide = side
   }
-  private recover(b: Bike) {
+  private recover(b: Bike, gas: boolean) {
     const f = b.fall!
     if (f.age < RECOVERY) return
     f.dispose()
     this.rejoin(b, Math.min(this.distance - 3, Math.max(0, f.origin)))
+    if (b === this.you && !gas) b.v = 0
   }
   private rejoin(b: Bike, station: number) {
     this.field.removeBike(b)
@@ -591,7 +592,8 @@ export class Sprint {
       animate(p, dt)
       return
     }
-    if (!this.assisted && this.time === 0 && !c.gas && !c.brake) return
+    // Keep the grid and clock together until the rider actually sets off.
+    if (this.time === 0 && (this.assisted ? !c.gas || c.brake : !c.gas && !c.brake)) return
     this.comboLife = approach(this.comboLife, dt)
     this.buffer = approach(this.buffer, dt)
     if (this.assisted && c.attack && !this.lastAttack) this.buffer = 0.32
@@ -655,7 +657,7 @@ export class Sprint {
     for (const [i, b] of riders.entries()) {
       if (b.fall) {
         b.fall.advance()
-        this.recover(b)
+        this.recover(b, c.gas && !c.brake)
         continue
       }
       b.travel += b.v * dt

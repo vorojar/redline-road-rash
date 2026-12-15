@@ -506,6 +506,17 @@ time {
   width: 44%;
   height: 44%;
 }
+#touch [data-input='gas'] {
+  background: #096953e6;
+  border: 2px solid #80f7c6;
+  font: italic 800 clamp(16px, 2.55vw, 28px) var(--type);
+  letter-spacing: 0.04em;
+}
+#touch [data-input='gas'].active {
+  background: #80f7c6;
+  color: #082b24;
+  transform: scale(0.92);
+}
 #touch [data-input='boost'] {
   background: #ffc134de;
   color: #171719;
@@ -829,7 +840,7 @@ time {
 }
 .assisted:not(.touch):not(.gamepad) #brawlKeys {
   display: flex;
-  gap: 1.65em;
+  gap: 1.15em;
   flex-wrap: wrap;
 }
 #brawlKeys span {

@@ -26,10 +26,9 @@ const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
 const assisted = !params.has('manual')
 document.body.classList.toggle('assisted', assisted)
 if (assisted) {
-  document.querySelector('.touchTip')!.textContent =
-    'Steer to change lanes · Tap the fist to attack with your gear'
+  document.querySelector('.touchTip')!.textContent = 'Hold GAS to accelerate · Tap the fist to attack'
   $('padKeys').textContent =
-    'A Attack · LB Block · LS Change lanes · RB Boost · LT Brake · Start to pause'
+    'RT Throttle · A Attack · LB Block · LS Change lanes · RB Boost · LT Brake · Start to pause'
   document.querySelector('.route')!.lastChild!.textContent = 'Assisted'
 }
 const guide = setupGuide()
@@ -148,10 +147,12 @@ function ui() {
       ? ''
       : r.noteLife > 0
         ? r.note
-        : !assisted && p.v === 0 && r.phase === 'run' && !inputs.touch
-          ? inputs.gamepad
-            ? 'Hold RT to accelerate'
-            : 'Hold W or ↑ to accelerate'
+        : p.v === 0 && r.phase === 'run'
+          ? inputs.touch
+            ? 'Hold GAS to accelerate'
+            : inputs.gamepad
+              ? 'Hold RT to accelerate'
+              : 'Hold W or ↑ to accelerate'
           : '',
   )
   gauges(r, inputs)
@@ -382,7 +383,7 @@ async function init() {
         break
       }
     }
-    audio.update(race, assisted ? !race.you.braking : c.gas)
+    audio.update(race, c.gas && !race.you.braking)
     ui()
     draw(h)
     frames++

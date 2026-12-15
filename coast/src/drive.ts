@@ -1,4 +1,4 @@
-import { topSpeed, boostSpeed } from './powertrain.ts'
+import { topSpeed, boostSpeed, coastDrag } from './powertrain.ts'
 import type { Bike, Controls } from './race.ts'
 import { grade } from './track.ts'
 import { wrap } from './road.ts'
@@ -30,8 +30,7 @@ export function ride(p: Bike, c: Controls, boost: boolean, dt: number) {
           (boost ? 12 : 0)
       : 0
   const slope = -9.81 * grade(p.s) * cos(p.yaw)
-  const resistance =
-    (p.guard ? 2 : 0) + abs(p.steer) * 0.67 + (c.gas || c.brake ? 0 : 2.3 + speed * 0.088)
+  const resistance = (p.guard ? 2 : 0) + abs(p.steer) * 0.67 + (c.gas || c.brake ? 0 : coastDrag(speed))
   const prev = p.v
   p.v = approach(p.v + (drive + slope) * dt, 0, resistance * dt)
   if (c.brake && !reverse && p.v < 0.14) p.v = 0

@@ -19,7 +19,7 @@ class Button extends EventTarget {
 }
 
 function setup(touch) {
-  const buttons = ['left', 'right', 'brake', 'boost', 'attack', 'guard', 'drift', 'reset'].map(
+  const buttons = ['left', 'right', 'brake', 'boost', 'attack', 'guard', 'drift', 'reset', 'gas'].map(
     (n) => new Button(n),
   )
   globalThis.window = new EventTarget()
@@ -38,11 +38,13 @@ function setup(touch) {
   return { inputs, buttons, actions: () => [starts, pauses] }
 }
 
-test('three simultaneous pointers, cancellation, lost capture, pause and brake', () => {
+test('four simultaneous pointers, cancellation, lost capture, pause and brake', () => {
   const {
     inputs,
-    buttons: [left, right, brake, boost, attack],
+    buttons: [left, right, brake, boost, attack, , , , gas],
   } = setup(true)
+  assert.equal(inputs.read().gas, false)
+  gas.down(10)
   left.down(4)
   attack.down(7)
   boost.down(9)
@@ -70,7 +72,7 @@ test('three simultaneous pointers, cancellation, lost capture, pause and brake',
   inputs.clear()
   assert.deepEqual(inputs.read(), {
     steer: 0,
-    gas: true,
+    gas: false,
     attack: false,
     boost: false,
     drift: false,
@@ -128,8 +130,9 @@ test('standard gamepad axes, triggers and edge-triggered Start/B', (t) => {
 test('touch guard can be cancelled independently of steering and throttle', () => {
   const {
     inputs,
-    buttons: [left, , , , , guard],
+    buttons: [left, , , , , guard, , , gas],
   } = setup(true)
+  gas.down(12)
   left.down(22)
   guard.down(34)
   assert.deepEqual(inputs.read(), {
@@ -146,6 +149,10 @@ test('touch guard can be cancelled independently of steering and throttle', () =
   assert.equal(inputs.read().guard, false)
   assert.equal(inputs.read().steer, -1)
   assert.equal(guard.active.size, 0)
+  assert.equal(inputs.read().gas, true)
+  gas.onpointercancel({ pointerId: 12 })
+  assert.equal(inputs.read().gas, false)
+  assert.equal(inputs.read().steer, -1)
   inputs.clear()
   assert.equal(inputs.read().steer, 0)
 })
@@ -192,4 +199,16 @@ test('drift and reset work on keyboard, touch, and standard pad and release on c
   assert.ok(inputs.read().drift && inputs.read().reset)
   pad.buttons[2].pressed = pad.buttons[3].pressed = false
   assert.ok(!inputs.read().drift && !inputs.read().reset)
+})
+
+test('keyboard throttle works on a touchscreen laptop and releases independently', () => {
+  const { inputs } = setup(true)
+  const key = (code, type) => window.dispatchEvent(Object.assign(new Event(type), { code }))
+  key('ArrowUp', 'keydown')
+  assert.equal(inputs.read().gas, true)
+  key('KeyW', 'keydown')
+  key('ArrowUp', 'keyup')
+  assert.equal(inputs.read().gas, true)
+  key('KeyW', 'keyup')
+  assert.equal(inputs.read().gas, false)
 })

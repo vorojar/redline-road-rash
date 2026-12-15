@@ -2,7 +2,7 @@
 
 **[Play in your browser](https://vorojar.github.io/redline-road-rash/)**
 
-Race three other riders along 3.6 km of coastal road. In Assisted mode, your bike accelerates and follows the bends automatically. Change lanes to pull alongside a rival, then tap Attack. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
+Race three other riders along 3.6 km of coastal road. Hold W or ↑ to accelerate. Release to coast. The race clock and rivals wait for your first throttle input after the countdown. Assisted mode still follows bends and limits corner speed. Change lanes to pull alongside a rival, then tap Attack. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
 
 Finish first for the gold cup or second for the silver cup. Each cup has its own confetti and music. Mute sound from the menu or results screen. With reduced motion enabled on your device, trophies stay still and confetti is off.
 
@@ -17,10 +17,11 @@ Rivals can collect gear too. A perfect block swaps gear. A knockout can transfer
 | Action | Keyboard | Gamepad | Phone or tablet in landscape |
 | --- | --- | --- | --- |
 | Start or race again | Enter | Start | Start Race or Race Again |
+| Throttle | Hold W or ↑ | Hold RT | Hold Gas |
 | Attack | Space or J | A | Fist |
 | Block | K or E | LB | Shield |
 | Change lanes | A / D or ← / → | Left stick or D-pad | Left and right arrows |
-| Boost | Shift | RB | Lightning bolt |
+| Boost while accelerating | Shift | RB | Lightning bolt |
 | Brake | S or ↓ | LT | Brake |
 | Pause or resume | Esc | Start or B | Pause or Resume |
 

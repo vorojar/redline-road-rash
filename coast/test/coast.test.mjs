@@ -10,7 +10,7 @@ test('continuous coast course keeps combat and traffic past the harbour', () => 
       traffic = false,
       peak = 0
     for (let i = 0; i < 21600 && r.phase !== 'finish'; i++) {
-      r.tick(STEP, { ...control(), attack: r.time % 0.62 < 0.16 })
+      r.tick(STEP, { ...control(), gas: true, attack: r.time % 0.62 < 0.16 })
       peak = Math.max(peak, r.you.v * 3.6)
       if (r.you.s < 200) early = r.hits
       if (r.you.s > 2800 && r.cars.some((c) => Math.abs(c.s - r.you.s) < 5)) traffic = true
@@ -43,7 +43,12 @@ test('boost reaches sixth gear on course without changing distance or speed unit
   try {
     let peak = 0
     for (let i = 0; i < 14400 && r.phase !== 'finish'; i++) {
-      r.tick(STEP, { ...control(), attack: r.time % 0.62 < 0.16, boost: r.you.v > 46 && r.you.s > 200 })
+      r.tick(STEP, {
+        ...control(),
+        gas: true,
+        attack: r.time % 0.62 < 0.16,
+        boost: r.you.v > 46 && r.you.s > 200,
+      })
       if (r.boosting && r.you.posture.gear === 5) peak = Math.max(peak, r.you.v * 3.6)
     }
     assert.equal(r.phase, 'finish')

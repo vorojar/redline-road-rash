@@ -124,7 +124,7 @@ test('KO transfer, crash, pause and restart do not carry over inventory or effec
   r.start()
   try {
     for (let i = 0; i < 530 && r.knockouts === 0; i++)
-      r.tick(STEP, { ...control(), attack: r.time % 0.62 < 0.16 })
+      r.tick(STEP, { ...control(), gas: true, attack: r.time % 0.62 < 0.16 })
     assert.equal(r.knockouts, 1)
     assert.equal(r.gear.steals, 1)
     assert.equal(r.you.gear.kind, 'wood')
@@ -235,7 +235,7 @@ test('a loose item starts at the glove, moves forward, drops and settles on the 
 test('pause freezes every link and resume continues simulation', () => {
   const r = new Sprint()
   r.start()
-  for (let i = 0; i < 320; i++) r.tick(STEP, control())
+  for (let i = 0; i < 320; i++) r.tick(STEP, { ...control(), gas: true })
   const b = r.pack[2]
   const before = b.chain.points.map((p) => p.clone())
   r.pause()
@@ -292,7 +292,7 @@ for (const kind of kinds) {
           Object.assign(r.pack[0], { x: b.x + side * 1.2, s: 0.4, gear: null })
           let wrist, extension
           for (let i = 0; i < 54; i++) {
-            r.tick(STEP, { ...control(), attack: i === 0 })
+            r.tick(STEP, { ...control(), gas: true, attack: i === 0 })
             const sample = pose(b, r.clock, false)
             const limb = sample.limb(sample.side)
             assert.equal(b.kick, false)
@@ -332,7 +332,7 @@ for (const kind of kinds) {
       for (let i = 0; i < 270; i++) r.tick(STEP, control())
       r.you.gear = freshGear(kind)
       for (const b of r.pack) b.s += 15
-      for (let i = 0; i < 63; i++) r.tick(STEP, { ...control(), attack: i === 0 })
+      for (let i = 0; i < 63; i++) r.tick(STEP, { ...control(), gas: true, attack: i === 0 })
       assert.equal(r.events.filter((c) => c === 'move-' + kind).length, 1)
       assert.equal(
         r.events.some((c) => c.startsWith('hit-')),

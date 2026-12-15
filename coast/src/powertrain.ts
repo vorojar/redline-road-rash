@@ -4,6 +4,8 @@ import { curvature } from './track.ts'
 export const ratios = [15.5, 25, 35, 45, 54, 69]
 export const topSpeed = 59
 export const boostSpeed = 69
+// Off-throttle drag, in metres per second squared.
+export const coastDrag = (speed: number) => 2.3 + speed * 0.088
 export function gearFor(speed: number, previous: number) {
   let gear = previous
   while (gear < ratios.length - 1 && speed > ratios[gear]) gear++
