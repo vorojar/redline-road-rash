@@ -1,8 +1,20 @@
 import * as T from 'three/webgpu'
-import { texture, uv, mix, vec3, smoothstep, positionWorld, uniform, vec2 } from 'three/tsl'
+import {
+  reflector,
+  screenUV,
+  texture,
+  uv,
+  mix,
+  vec3,
+  smoothstep,
+  positionWorld,
+  uniform,
+  vec2,
+} from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at, grade, heading } from './road'
 import { painted, label, light, yellowLight } from './paint'
+import { harbor, inTown, setback } from './harbor'
 import { LENGTH } from './race'
 
 const { sin, cos, PI } = Math
@@ -18,6 +30,7 @@ function geom(pos: number[], tex: number[], index: number[]) {
   return g
 }
 export async function scenery(scene: T.Scene, low: boolean) {
+  const street = harbor(scene, low)
   const loader = new T.TextureLoader()
   let seed = 87391
   function rnd() {
@@ -166,11 +179,17 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const tex = texture(asphalt)
   const dampMap = texture(rough, uv().mul(vec2(0.45, 0.16))).r
   const grain = texture(rough).r
-  const wet = smoothstep(0.78, 0.965, dampMap.add(grain.mul(0.075)))
+  const puddle = texture(rough, uv().mul(vec2(1.1, 0.69))).r
+  const wet = smoothstep(0.79, 0.966, dampMap.add(grain.mul(0.055)).add(puddle.sub(0.5).mul(0.105)))
+  const mirror = reflector({ resolutionScale: low ? 0.25 : 0.43, bounces: false, samples: 0 })
+  scene.add(mirror.target)
+  const distort = texture(normal).rg.sub(0.5).mul(vec2(0.008, 0.034))
+  mirror.uvNode = screenUV.flipX().add(distort)
+  road.emissiveNode = mirror.rgb.mul(wet.pow(2).mul(0.295).add(0.032))
   road.colorNode = tex.rgb.mul(mix(vec3(0.62, 0.74, 0.91), vec3(0.19, 0.24, 0.32), wet))
-  road.roughnessNode = mix(0.66, 0.14, wet).add(grain.mul(0.055))
+  road.roughnessNode = mix(0.69, 0.22, wet).add(grain.mul(0.055))
   road.normalMap = normal
-  road.normalScale.setScalar(0.57)
+  road.normalScale.setScalar(0.47)
   ribbon(road, -5.85, 5.85, 0, -22, 310, 4.7)
   const white = std('#e5e1cb', 0.43),
     amber = std('#ffb42a', 0.47)
@@ -227,6 +246,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
       if (s % 2 === 0) box(s, side * 2.63, 0.009, 0.094, 0.013, 2.45, white)
     }
     for (let s = -16; s < 296; s += 4) {
+      if (side > 0 && inTown(s)) continue
       box(s, 5.78 * side, 0.366, 0.118, 0.772, 0.14, dark)
       if (s % 8 === 0) {
         box(s, 5.78 * side, 0.77, 0.16, 0.32, 0.14, silver)
@@ -252,7 +272,8 @@ export async function scenery(scene: T.Scene, low: boolean) {
         pos.push(...at(-16 + i * 0.5, side * (5.68 + dx), y).toArray())
         t.push(i * 0.1, j * 0.16)
         const k = i * 7 + j
-        if (i && j) ids.push(k - 8, k - 7, k, k - 8, k, k - 1)
+        if (i && j && !(side > 0 && inTown(-16 + i * 0.5 - 0.25)))
+          ids.push(k - 8, k - 7, k, k - 8, k, k - 1)
       }
     zinc.side = T.DoubleSide
     mesh(geom(pos, t, ids), zinc, true)
@@ -280,6 +301,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
       const f = j / 24
       const x =
         6.2 +
+        setback(s) * 17.4 +
         f * 10 +
         Math.sqrt(f) * (1.66 * sin(s * 0.44 + f * 6) + 1.2 * cos(s * 0.93) + rnd()) +
         2.1 * sin(s * 0.09) ** 2
@@ -304,13 +326,20 @@ export async function scenery(scene: T.Scene, low: boolean) {
       g.attributes.uv.setXY(j, (x * rx * 0.45 + z * rz) * 0.19, (y * ry + z * rz * 0.17) * 0.19)
     }
     g.computeVertexNormals()
+    // Break up the repeating silhouettes along the sea wall.
+    g.rotateY(2.4 * sin(center.x * 1.3 + center.z * 0.72))
     g.translate(center.x, center.y, center.z)
     rocks.push(g)
   }
   for (let s = -16; s < 290; s += 1.4) {
-    rock(at(s, 8.9 + rnd() * 1.6, 0.86), 2 + rnd() * 1.25, 2 + rnd() * 4, 2 + rnd() * 2)
-    rock(at(s, 6.7, 0.02), 0.2 + rnd() * 0.58, 0.23 + rnd() * 0.74, 0.5 + rnd() * 0.83)
-    rock(at(s, -7, -5.6), 2.55, 5.8 + rnd(), 4)
+    if (!inTown(s)) {
+      rock(at(s, 8.9 + rnd() * 1.6, 0.86), 2 + rnd() * 1.25, 2 + rnd() * 4, 2 + rnd() * 2)
+      rock(at(s, 6.7, 0.02), 0.2 + rnd() * 0.58, 0.23 + rnd() * 0.74, 0.5 + rnd() * 0.83)
+    }
+    rock(at(s, -8.6 - rnd() * 1.65, -6.2 - rnd()), 3 + rnd(), 6.4 + rnd(), 4.1 + rnd() * 3)
+  }
+  for (let s = -10; s < 289; s += 4.6 + rnd() * 4.9) {
+    rock(at(s, -11.4 - rnd() * 4, -11.7 + rnd() * 2), 5 + rnd() * 3, 7.2 + rnd() * 2.7, 6 + rnd() * 3)
   }
 
   const cypress = new T.MeshBasicMaterial({
@@ -324,6 +353,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   scrub.side = T.DoubleSide
   for (let s = -10; s < 288; s += 0.26) {
     for (const side of [-1, 1]) {
+      if (side > 0 && inTown(s)) continue
       const base = at(s, side * (6 + rnd() * 0.92), -0.13)
       for (let b = 0; b < (low ? 4 : 10); b++) {
         const h = 0.2 + rnd() * 0.65
@@ -334,6 +364,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   }
   mesh(mergeGeometries(grass), scrub)
   for (let s = -11; s < 298; s += 10 + rnd() * 12) {
+    if (inTown(s)) continue
     const size = 4 + rnd() * 6
     const base = at(s, 9.6 + rnd() * 2, size * 0.49 - 0.64)
     const plant = new T.PlaneGeometry(size * (1 + rnd() * 0.56), size).rotateY(
@@ -352,8 +383,8 @@ export async function scenery(scene: T.Scene, low: boolean) {
   }
 
   // Focal point off the outside of the first bend.
-  const cape = at(117, -35)
-  const foot = v(cape.x, -2, cape.z)
+  const cape = at(117, -47)
+  const foot = v(cape.x, -0.75, cape.z)
   rock(v(cape.x, -14, cape.z), 15, 17, 17)
   for (let i = 0; i < 18; i++) {
     const a = i * 2.4
@@ -362,6 +393,46 @@ export async function scenery(scene: T.Scene, low: boolean) {
       4 + rnd() * 6,
       7 + rnd() * 7,
       4 + rnd() * 7,
+    )
+  }
+  // A headland closes the sightline beyond the finish. Keep the real road
+  // inside the opening so the camera can follow the winner past the banner.
+  for (let k = 0; k < 21; k++) {
+    const x = k * 3 - 24
+    const outside = Math.abs(x) > 9
+    const radius = outside ? 4 + rnd() * 3 : 4
+    const y = outside ? rnd() * 6 : 12.8 + rnd() * 2
+    rock(at(283 + rnd() * 9, x, y), radius, outside ? 13 + rnd() * 9 : 7, 9 + rnd() * 6)
+  }
+  const portal = std('#696258')
+  const voidMat = new T.MeshBasicMaterial({ color: 0x08090c })
+  const face = new T.Shape()
+  face.moveTo(-6.2, -1)
+  face.lineTo(6.2, -1)
+  face.lineTo(6.2, 2)
+  face.absarc(0, 2, 6.2, 0, PI, false)
+  face.closePath()
+  const hole = new T.ShapeGeometry(face).rotateY(-heading(271))
+  const back = at(272)
+  batch(hole.translate(back.x, back.y, back.z), voidMat)
+  for (const side of [-1, 1]) {
+    box(271, side * 6.47, 1, 1.1, 3, 1.25, portal)
+    for (let k = 0; k < 4; k++)
+      box(270.32, side * 6.31, 0.32 + k * 0.55, 0.54, 0.55, 0.15, k % 2 ? charcoal : amber)
+  }
+  for (let k = 0; k < 25; k++) {
+    const a = ((k + 0.5) * PI) / 25
+    box(271, cos(a) * 6.47, 2 + sin(a) * 6.47, 1.09, 0.853, 1.25, k % 4 === 0 ? silver : portal, a)
+  }
+  for (const side of [-1, 1])
+    for (let k = 0; k < 3; k++) {
+      box(271.45, side * (3.4 - k * 0.55), 5.8 - k * 0.52, 0.61, 0.16, 0.32, gold)
+    }
+  for (const s of [250, 257, 264]) {
+    const treePos = at(s, -7.1, 3.15)
+    batch(
+      new T.PlaneGeometry(9.8, 7.7).rotateY(-heading(s)).translate(treePos.x, treePos.y, treePos.z),
+      cypress,
     )
   }
   mesh(mergeGeometries(rocks), crag, true)
@@ -451,7 +522,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
       )
     }
   }
-  for (let s = -6; s < 265; s += 31) {
+  for (const s of [36, 140, 250]) {
     const x = 6.56
     pole(at(s, x), 0.092, 0.15, 7.65, dark)
     box(s, x, 7.11, 2.25, 0.14, 0.16, dark)
@@ -467,9 +538,15 @@ export async function scenery(scene: T.Scene, low: boolean) {
       for (let k = 0; k < 8; k++) link(pt(k / 8), pt((k + 1) / 8), 0.019, charcoal, 4)
     }
   }
+  for (const s of [67, 171, 281]) pole(at(s, 6.56), 0.092, 0.15, 7.65, dark)
+  const wind = await street
   for (const [m, geos] of markings) mesh(mergeGeometries(geos), m, true)
   return (s: number, camera: T.Camera, time: number) => {
     clock.value = time
+    wind(time)
+    mirror.target.position.copy(at(s + 2, 0, 0.008))
+    mirror.target.rotation.set(-PI / 2 + Math.atan(grade(s + 2)), -heading(s + 2), 0, 'YXZ')
+    mirror.target.updateMatrixWorld()
     dome.position.copy(camera.position)
     sea.position.copy(camera.position)
     sea.scale.y = (camera.position.y + 18) / 18

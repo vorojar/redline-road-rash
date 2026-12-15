@@ -81,3 +81,118 @@ export function flock(scene: T.Scene) {
       bird.children[1].rotation.z = flap
     })
 }
+
+/** A fixed pool of world-space wheel spray and hot metal trails. */
+export function trails(scene: T.Scene, low: boolean) {
+  const cap = low ? 112 : 256
+  const points = new T.BufferGeometry()
+  const colors = new T.BufferAttribute(new Float32Array(cap * 6), 3)
+  const pos = new T.BufferAttribute(new Float32Array(cap * 6), 3)
+  points.setAttribute('position', pos)
+  points.setAttribute('color', colors)
+  const mat = new T.LineBasicMaterial({
+    transparent: true,
+    vertexColors: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  const lines = new T.LineSegments(points, mat)
+  lines.frustumCulled = false
+  scene.add(lines)
+  const pool = Array.from({ length: cap }, () => ({
+    born: -1,
+    life: 0,
+    o: new T.Vector3(),
+    v: new T.Vector3(),
+    hot: false,
+    alpha: 1,
+  }))
+  let last = 0,
+    next = 0
+  function emit(
+    s: number,
+    x: number,
+    y: number,
+    direction: number,
+    hot: boolean,
+    t: number,
+    alpha: number,
+  ) {
+    const b = pool[next]
+    next = (next + 1) % cap
+    b.born = t
+    b.life = hot ? 0.17 + Math.random() * 0.26 : 0.14 + Math.random() * 0.14
+    b.hot = hot
+    b.alpha = alpha
+    b.o.copy(at(s, x, y))
+    b.v.set(
+      (Math.random() - 0.5) * (hot ? 6 : 1.6),
+      Math.random() * (hot ? 3 : 1.45) + 0.41,
+      (hot ? 4 : 1) + Math.random() * 4,
+    )
+    b.v.applyAxisAngle(up, -direction)
+  }
+  const up = new T.Vector3(0, 1, 0)
+  return (r: Sprint) => {
+    const t = r.clock
+    lines.visible = r.phase === 'run' || r.phase === 'pause'
+    if (!lines.visible || t < last) {
+      for (const b of pool) b.life = 0
+      pos.array.fill(0)
+      pos.needsUpdate = true
+      last = t
+      return
+    }
+    if (t === last) return
+    const dt = Math.min(0.06, t - last)
+    last = t
+    for (const b of [r.you, ...r.pack]) {
+      if (b.s > r.you.s + 42 || b.s < r.you.s - 8) continue
+      const f = b.fall
+      if (f && f.age > 0.24 && f.speed > 2 && f.bikeHeight < 0.12) {
+        const side = -Math.sin(f.rock) * 0.72
+        const s = f.s - side * Math.sin(f.turn)
+        for (let n = 0; n < dt * (low ? 130 : 250); n++)
+          emit(s, f.x + side * Math.cos(f.turn), 0.086, heading(s), true, t, 0.99)
+      } else if (!f && b.v > 9) {
+        const s = b.s - 0.85
+        const x = b.x - Math.sin(b.yaw) * 0.85 - Math.sin(b.tilt) * 0.08
+        const force = (b.braking ? 1.6 : 1) * Math.min(1, b.v / 34)
+        const count = dt * force * (low ? 66 : 137)
+        for (let n = Math.random(); n < count; n++)
+          emit(s, x, 0.068, heading(s) + b.yaw, false, t, 0.31 * force)
+      }
+    }
+    for (let i = 0; i < cap; i++) {
+      const b = pool[i],
+        age = t - b.born
+      if (age < 0 || age >= b.life) {
+        if (b.life > 0) {
+          b.life = 0
+          colors.setXYZ(2 * i, 0, 0, 0)
+          colors.setXYZ(2 * i + 1, 0, 0, 0)
+        }
+        continue
+      }
+      const intensity = b.alpha * (1 - age / b.life)
+      for (let j = 0; j < 2; j++) {
+        const h = Math.max(0, age - (j ? 0 : b.hot ? 0.032 : 0.017))
+        const brightness = intensity * (j ? 1 : 0.24)
+        pos.setXYZ(
+          2 * i + j,
+          b.o.x + b.v.x * h,
+          b.o.y + Math.max(-0.034, b.v.y * h - 4.91 * h * h),
+          b.o.z + b.v.z * h,
+        )
+        colors.setXYZ(
+          2 * i + j,
+          brightness,
+          brightness * (b.hot ? 0.46 : 0.91),
+          brightness * (b.hot ? 0.08 : 0.78),
+        )
+      }
+    }
+    colors.needsUpdate = pos.needsUpdate = true
+  }
+}

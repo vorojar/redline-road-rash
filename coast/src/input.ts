@@ -77,6 +77,7 @@ export class Inputs {
       gas: !brake && (this.touch || pressed(7) || held('gas', 'KeyW', 'ArrowUp')),
       brake,
       boost: held('boost', 'ShiftLeft', 'ShiftRight') || pressed(5),
+      guard: held('guard', 'KeyK', 'KeyE') || pressed(4),
       attack: held('attack', 'Space', 'KeyJ') || pressed(0),
     }
   }

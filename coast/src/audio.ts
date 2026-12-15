@@ -57,21 +57,31 @@ export class Sound {
       return
     }
     const clip = this.clips.get(
-      ({ impact: 'hit_1', swish: 'swing', boost: 'shift', pass: 'wind' } as Record<string, string>)[
-        key
-      ] || key,
+      (
+        {
+          impact: 'hit_1',
+          swish: 'swing',
+          boost: 'shift',
+          pass: 'wind',
+          fall: 'crash',
+          block: 'hit_1',
+          parry: 'hit_1',
+          wake: 'shift',
+        } as Record<string, string>
+      )[key] || key,
     )
     if (!clip) return
     const sample = a.createBufferSource()
     sample.buffer = clip
-    sample.playbackRate.value = key === 'pass' ? 2.7 : 1
+    sample.playbackRate.value =
+      key === 'pass' ? 2.7 : key === 'block' ? 0.68 : key === 'parry' ? 1.53 : key === 'fall' ? 0.74 : 1
     sample.connect(this.bus)
     sample.start()
   }
   update(r: Sprint, gas: boolean) {
     const a = this.engine
     if (!a) return
-    const active = r.phase === 'count' || r.phase === 'run'
+    const active = (r.phase === 'count' || r.phase === 'run') && !r.you.fall
     const speed = r.you.v
     const gear = Math.min(4, Math.floor(speed / 11))
     for (const [k, loop] of this.loops) {

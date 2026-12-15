@@ -19,7 +19,7 @@ class Button extends EventTarget {
 }
 
 function setup(touch) {
-  const buttons = ['left', 'right', 'brake', 'boost', 'attack'].map((n) => new Button(n))
+  const buttons = ['left', 'right', 'brake', 'boost', 'attack', 'guard'].map((n) => new Button(n))
   globalThis.window = new EventTarget()
   globalThis.document = {
     body: { classList: { toggle() {}, add() {} } },
@@ -44,7 +44,14 @@ test('three simultaneous pointers, cancellation, lost capture, pause and brake',
   left.down(4)
   attack.down(7)
   boost.down(9)
-  assert.deepEqual(inputs.read(), { steer: -1, gas: true, attack: true, boost: true, brake: false })
+  assert.deepEqual(inputs.read(), {
+    steer: -1,
+    gas: true,
+    attack: true,
+    boost: true,
+    guard: false,
+    brake: false,
+  })
   attack.onpointercancel({ pointerId: 7 })
   assert.equal(inputs.read().attack, false)
   assert.equal(inputs.read().boost, true)
@@ -57,7 +64,14 @@ test('three simultaneous pointers, cancellation, lost capture, pause and brake',
   brake.onpointerup({ pointerId: 6 })
   assert.equal(inputs.read().gas, true)
   inputs.clear()
-  assert.deepEqual(inputs.read(), { steer: 0, gas: true, attack: false, boost: false, brake: false })
+  assert.deepEqual(inputs.read(), {
+    steer: 0,
+    gas: true,
+    attack: false,
+    boost: false,
+    guard: false,
+    brake: false,
+  })
   assert.equal([...right.active, ...boost.active].length, 0)
 })
 
@@ -89,8 +103,59 @@ test('standard gamepad axes, triggers and edge-triggered Start/B', (t) => {
   assert.deepEqual(actions(), [1, 0])
   for (const k of [0, 1, 5, 7]) pad.buttons[k].pressed = true
   pad.axes[0] = -0.8
-  assert.deepEqual(inputs.read(), { steer: -0.8, brake: false, gas: true, attack: true, boost: true })
+  assert.deepEqual(inputs.read(), {
+    steer: -0.8,
+    guard: false,
+    brake: false,
+    gas: true,
+    attack: true,
+    boost: true,
+  })
+  pad.buttons[4].pressed = true
+  assert.equal(inputs.read().guard, true)
   pad.buttons[6].pressed = true
   assert.equal(inputs.read().gas, false)
   assert.deepEqual(actions(), [1, 1])
+})
+test('touch guard can be cancelled independently of steering and throttle', () => {
+  const {
+    inputs,
+    buttons: [left, , , , , guard],
+  } = setup(true)
+  left.down(22)
+  guard.down(34)
+  assert.deepEqual(inputs.read(), {
+    steer: -1,
+    gas: true,
+    guard: true,
+    attack: false,
+    boost: false,
+    brake: false,
+  })
+  guard.onpointercancel({ pointerId: 34 })
+  assert.equal(inputs.read().guard, false)
+  assert.equal(inputs.read().steer, -1)
+  assert.equal(guard.active.size, 0)
+  inputs.clear()
+  assert.equal(inputs.read().steer, 0)
+})
+test('keyboard guard and brake release, and clearing inputs on pause', () => {
+  const { inputs } = setup(false)
+  const key = (code, type = 'keydown') => window.dispatchEvent(Object.assign(new Event(type), { code }))
+  for (const code of ['KeyW', 'KeyD', 'KeyK', 'KeyS']) key(code)
+  assert.deepEqual(inputs.read(), {
+    steer: 1,
+    gas: false,
+    guard: true,
+    attack: false,
+    boost: false,
+    brake: true,
+  })
+  key('KeyK', 'keyup')
+  key('KeyS', 'keyup')
+  assert.equal(inputs.read().gas, true)
+  assert.equal(inputs.read().guard, false)
+  inputs.clear()
+  assert.equal(inputs.read().steer, 0)
+  assert.equal(inputs.read().gas, false)
 })

@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Sprint, control, LENGTH } from '../src/race.ts'
+import { Sprint, control, LENGTH, STEP } from '../src/race.ts'
 import { at, heading } from '../src/road.ts'
 
 function tick(r, frames, changes = {}) {
   const input = { ...control(), ...changes }
-  for (let i = 0; i < frames; i++) r.tick(1 / 120, input)
+  for (let i = 0; i < frames; i++) r.tick(STEP, input)
 }
 function start() {
   const r = new Sprint()
@@ -16,7 +16,7 @@ function start() {
 }
 function race(ride) {
   const r = start()
-  for (let i = 0; i < 1800 && r.phase === 'run'; i++) tick(r, 1, { gas: true, ...ride(r) })
+  for (let i = 0; i < 3600 && r.phase === 'run'; i++) tick(r, 1, { gas: true, ...ride(r) })
   assert.equal(r.phase, 'finish')
   assert.equal(r.you.s, 200)
   assert.equal(r.time, r.you.finish)
@@ -32,7 +32,7 @@ test('the finish lies 200 one-metre stations along the curved centreline', () =>
       q = at(i + 1)
     distance += Math.hypot(p.x - q.x, p.z - q.z)
     assert.ok(Math.abs(p.distanceTo(at(i, 5.16)) - 5.16) < 1e-7)
-    assert.ok(Math.abs(heading(i) - heading(i + 1)) < 0.017)
+    assert.ok(Math.abs(heading(i) - heading(i + 1)) < 0.034)
   }
   assert.ok(Math.abs(distance - 200) < 1e-6)
   assert.ok(heading(72) > heading(0) + 0.5 && heading(140) < 0.1)
@@ -98,9 +98,10 @@ test('brake takes priority, wall impact costs speed and prevents escape', () => 
   tick(r, 12, { brake: true, gas: true, boost: true })
   assert.ok(r.you.v < before)
   assert.equal(r.fuel, 1)
-  r.you.x = 4.94
+  r.you.x = 4.989
+  r.you.yaw = 0.28
   tick(r, 1, { gas: true, steer: 1 })
-  assert.ok(r.you.x < 4.95 && r.you.v < before * 0.4)
+  assert.ok(r.you.x < 4.95 && r.you.v < before * 0.58)
   assert.equal(r.impacts, 1)
   tick(r, 20, { steer: 1, gas: true })
   assert.equal(r.impacts, 1)
@@ -108,9 +109,9 @@ test('brake takes priority, wall impact costs speed and prevents escape', () => 
 
 test('unsteered run collides, keeps last place and time during rollout, resets on retry', () => {
   const r = race(() => ({}))
-  assert.equal(r.impacts, 1)
+  assert.equal(r.falls, 2)
   assert.equal(r.place, 4)
-  assert.ok(r.time > 8 && r.time < 10)
+  assert.ok(r.time > 14 && r.time < 17)
   const finish = r.time
   tick(r, 480, { gas: true })
   assert.equal(r.you.s, LENGTH)
@@ -123,18 +124,26 @@ test('unsteered run collides, keeps last place and time during rollout, resets o
   assert.equal(r.fuel, 1)
 })
 
-test('combining attack, boost and a short left steer wins without a crash', () => {
-  const r = race((r) => ({
-    attack: r.time > 1.3,
-    boost: r.time > 2.5,
-    steer: r.you.s > 95 && r.you.s < 103 ? -1 : 0,
+test('holding maximum throttle and boost cannot follow the turns', () => {
+  const r = race(() => ({ boost: true }))
+  assert.equal(r.place, 4)
+  assert.equal(r.falls, 3)
+  assert.equal(r.events.filter((e) => e === 'wake').length, r.falls)
+  assert.ok(r.time > 15)
+})
+test('digital steering, a brake before the hairpin and late boost beat the pack', () => {
+  const r = race(({ you: { s }, time }) => ({
+    attack: time > 0.85 && time < 1.05,
+    steer: s >= 32 && s < 52 ? 1 : s >= 84 && s < 115 ? -1 : s >= 146 && s < 178 ? 1 : 0,
+    brake: s >= 70 && s < 80,
+    boost: s >= 154,
   }))
   assert.equal(r.hits, 1)
   assert.equal(r.impacts, 0)
+  assert.equal(r.falls, 0)
   assert.equal(r.place, 1)
-  assert.equal(r.fuel, 0)
-  assert.ok(r.time > 6 && r.time < 7)
-  assert.ok(r.events.includes('pass'))
+  assert.ok(r.time > 8 && r.time < 8.65)
+  assert.ok(r.fuel < 0.5)
   tick(r, 300)
   assert.equal(r.place, 1)
 })
@@ -147,6 +156,122 @@ test('a rider who crosses in the same tick is ranked by interpolated time', () =
     Object.assign(r.pack[1], { s: lead ? 199.95 : 199.78, v: 32 })
     tick(r, 1, { gas: true })
     assert.equal(r.place, lead ? 2 : 1)
-    assert.ok(r.time > 0 && r.time < 1 / 120)
+    assert.ok(r.time > 0 && r.time < STEP)
   }
+})
+
+test('inertia persists after release and straight input does not self-centre', () => {
+  const r = start()
+  r.pack = []
+  r.you.x = 1.2
+  tick(r, 120, { gas: true })
+  assert.equal(r.you.x, 1.2)
+  tick(r, 20, { gas: true, steer: -1 })
+  const x = r.you.x
+  assert.ok(x < 1.2 && r.you.tilt > 0)
+  tick(r, 10, { gas: true })
+  assert.ok(r.you.x < x && r.you.yaw < 0)
+})
+test('brake cue appears at speed, stays latched until the bike slows and clears before exit', () => {
+  const r = start()
+  Object.assign(r.you, { s: 71, v: 31 })
+  assert.equal(r.bend.turn.name, '港湾急弯')
+  assert.equal(r.bend.slow, true)
+  tick(r, 55, { gas: true, brake: true })
+  assert.ok(r.you.braking && r.bend.slow)
+  tick(r, 17, { gas: true, brake: true })
+  assert.equal(r.bend.slow, false)
+  assert.ok(r.you.v < r.bend.limit)
+})
+test('a committed swing misses a rival who leaves reach before contact', () => {
+  const r = start()
+  tick(r, 93, { gas: true })
+  tick(r, 3, { gas: true, attack: true })
+  assert.equal(r.you.side, -1)
+  r.pack[0].x = -4.7
+  tick(r, 31, { gas: true })
+  assert.equal(r.hits, 0)
+  assert.equal(r.pack[0].balance, 100)
+})
+test('a successful strike leaves a second chance to knock down, only after release', () => {
+  const r = start()
+  tick(r, 80, { gas: true })
+  tick(r, 40, { gas: true, attack: true })
+  assert.equal(r.pack[0].balance, 48)
+  tick(r, 39, { gas: true })
+  tick(r, 30, { gas: true, attack: true })
+  assert.equal(r.hits, 2)
+  assert.equal(r.knockouts, 1)
+  assert.equal(r.pack[0].balance, 0)
+  assert.ok(r.pack[0].fall?.age > 0)
+})
+test('early defence absorbs a blow, late defence opens a counterattack', () => {
+  for (const perfect of [false, true]) {
+    const r = start()
+    tick(r, perfect ? 221 : 171, { gas: true })
+    assert.equal(r.threat, r.pack[0])
+    tick(r, perfect ? 25 : 75, { gas: true, guard: true })
+    assert.equal(r.blocks, 1)
+    assert.equal(r.you.balance, 100)
+    assert.ok(r.events.includes(perfect ? 'parry' : 'block'))
+    assert.equal(r.you.counter > 0, perfect)
+    tick(r, 32, { gas: true, attack: true })
+    assert.equal(r.hits, 1)
+    assert.equal(r.knockouts, perfect ? 1 : 0)
+  }
+})
+test('holding guard drains stamina, locks guard and suppresses boost while active', () => {
+  const r = start()
+  r.pack = []
+  tick(r, 240, { gas: true, guard: true, boost: true })
+  assert.equal(r.fuel, 1)
+  assert.ok(r.you.stamina < 0.06)
+  tick(r, 20, { gas: true, guard: true })
+  assert.equal(r.you.guard, 0)
+  assert.ok(r.you.guardLock > 0.5)
+})
+test('high speed impact separates the bike, freezes on pause and recovers clear of traffic', () => {
+  const r = start()
+  Object.assign(r.you, { s: 99, x: -3.8, v: 26 })
+  r.cars[1].s = 101
+  tick(r, 1, { gas: true })
+  assert.equal(r.falls, 1)
+  assert.equal(r.you.v, 0)
+  tick(r, 80, { gas: true })
+  const fall = r.you.fall
+  assert.ok(fall.riderS > fall.s + 2)
+  r.pause()
+  const before = JSON.stringify(fall)
+  tick(r, 120, { gas: true })
+  assert.equal(JSON.stringify(fall), before)
+  r.resume()
+  r.cars[0] = { s: 105, x: 0, v: 0 }
+  tick(r, 234, { gas: true })
+  assert.equal(r.you.fall, null)
+  assert.ok(r.you.invulnerable > 1 && r.you.v > 7)
+  assert.ok(Math.abs(r.you.x) > 1.65)
+  assert.equal(r.events.filter((e) => e === 'wake').length, 1)
+})
+test('a sliding bike alone cannot trigger the finish', () => {
+  const r = start()
+  Object.assign(r.you, { s: 198, x: 4.98, v: 37, yaw: 0.49 })
+  tick(r, 90, { gas: true })
+  assert.ok(r.you.fall.s > LENGTH)
+  assert.equal(r.phase, 'run')
+  assert.equal(r.you.finish, Infinity)
+  tick(r, 228, { gas: true })
+  assert.equal(r.you.fall, null)
+  assert.ok(r.you.s < LENGTH)
+  tick(r, 60, { gas: true })
+  assert.equal(r.phase, 'finish')
+})
+
+test('one swing cannot hit two riders on the same side', () => {
+  const r = start()
+  Object.assign(r.pack[0], { x: -0.55, s: 0.17 })
+  Object.assign(r.pack[1], { x: -0.62, s: -0.44, cool: 1 })
+  tick(r, 28, { gas: true, attack: true })
+  assert.equal(r.hits, 1)
+  assert.equal(r.pack[0].balance, 48)
+  assert.equal(r.pack[1].balance, 100)
 })

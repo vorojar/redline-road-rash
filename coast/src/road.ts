@@ -1,7 +1,7 @@
 import { Vector3 } from 'three/webgpu'
 
-export const heading = (s: number) => 0.34 * (0.94 - Math.cos(s * 0.047 - 0.35))
-export const grade = (s: number) => -0.014 - 0.047 * Math.cos(s * 0.036)
+import { heading } from './track.ts'
+export { heading, grade } from './track.ts'
 export const elevation = (s: number) => -0.014 * s - (0.047 / 0.036) * Math.sin(s * 0.036)
 const samples = [new Vector3()]
 for (let i = 1; i <= 400; i++) {
