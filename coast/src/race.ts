@@ -92,7 +92,9 @@ const windup = 0.46
 
 export class Sprint {
   assisted: boolean
-  constructor(assisted = true) {
+  distance: number
+  constructor(assisted = true, distance = LENGTH) {
+    this.distance = distance
     this.assisted = assisted
   }
   combo = 0
@@ -100,7 +102,7 @@ export class Sprint {
   buffer = 0
   #field?: Circuit
   get field() {
-    return (this.#field ??= new Circuit())
+    return (this.#field ??= new Circuit(this.distance))
   }
   dispose() {
     this.#field?.dispose()
@@ -189,7 +191,7 @@ export class Sprint {
   }
   start() {
     this.dispose()
-    Object.assign(this, new Sprint(this.assisted))
+    Object.assign(this, new Sprint(this.assisted, this.distance))
     this.phase = 'count'
     this.count = 2.25
     this.events.push('beep')
@@ -293,7 +295,7 @@ export class Sprint {
     const f = b.fall!
     if (f.age < RECOVERY) return
     f.dispose()
-    this.rejoin(b, Math.min(LENGTH - 3, Math.max(0, f.origin)))
+    this.rejoin(b, Math.min(this.distance - 3, Math.max(0, f.origin)))
   }
   private rejoin(b: Bike, station: number) {
     this.field.removeBike(b)
@@ -368,9 +370,12 @@ export class Sprint {
       old = b.s
     const radius = Math.abs(curvature(b.s + b.v * 0.41))
     const limit = Math.min([32, 33, 31][i], Math.sqrt([9.3, 10.2, 9.8][i] / Math.max(radius, 0.0001)))
-    const accel = clamp((limit - b.v) * 3.1, -15, [9.8, 9.6, 9.2][i])
+    const gap = p.s - b.s
+    const pursuit =
+      this.assisted && p.s > 200 && p.s < this.distance - 160 ? clamp((gap - 2) * 0.34, -4, 6) : 0
+    const accel = clamp((limit + pursuit - b.v) * 3.1, -15, [9.8, 9.6, 9.2][i])
     b.braking = accel < -2
-    b.v = clamp(b.v + accel * dt, 0, 35)
+    b.v = clamp(b.v + accel * dt, 0, pursuit > 0 ? 38 : 35)
 
     let lane = b.home + Math.sin(this.time * 1.7 + i) * 0.4 + curvature(b.s + 9) * 23
     if (!p.fall && Math.abs(b.s - p.s) < 3.4 && b.hit <= 0 && b.cool <= 0.65) {
@@ -531,7 +536,7 @@ export class Sprint {
     this.buffer = approach(this.buffer, dt)
     if (this.assisted && c.attack && !this.lastAttack) this.buffer = 0.32
     if (c.reset && !this.lastReset && !p.fall && p.invulnerable <= 0 && this.time > 0) {
-      this.rejoin(p, Math.max(0, Math.min(p.s - 3, LENGTH - 3)))
+      this.rejoin(p, Math.max(0, Math.min(p.s - 3, this.distance - 3)))
       this.resets++
       p.v = 0
       this.notify('车辆已复位')
@@ -539,16 +544,26 @@ export class Sprint {
     this.lastReset = c.reset
     this.brakeWarning = this.bend?.slow === true
     const old = p.s
-    for (const car of this.cars) this.field.moveCar(car)
+    for (const car of this.cars) {
+      if (p.s - car.s > 50 && p.s + 190 < this.distance && this.time > 0 && this.distance > 200) {
+        const ahead = Math.max(
+          ...this.cars.filter((o) => o !== car && Math.sign(o.v) === Math.sign(car.v)).map((o) => o.s),
+          p.s,
+        )
+        this.field.recycleCar(car, Math.max(p.s + 210, ahead + 114))
+      }
+      this.field.moveCar(car)
+    }
     const previous = this.pack.map((b) => b.s)
     const riders = [p, ...this.pack]
     for (const [i, b] of riders.entries()) {
       if (b.fall) continue
-      if (b.s >= 270) {
+      if (b.s >= this.distance + 70) {
         this.field.removeBike(b)
         continue
       }
       b.shove *= Math.exp(-4 * dt)
+      if (this.assisted && b === p && p.s > 200 && !b.hit) b.balance = Math.min(100, b.balance + dt * 6)
       b.cool = approach(b.cool, dt)
       b.hit = approach(b.hit, dt)
       b.stun = approach(b.stun, dt)
@@ -584,8 +599,8 @@ export class Sprint {
       }
       b.travel += b.v * dt
       const before = previous[i - 1]
-      if (i > 0 && before < LENGTH && b.s >= LENGTH && !Number.isFinite(b.finish))
-        b.finish = this.time + (dt * (LENGTH - before)) / (b.s - before)
+      if (i > 0 && before < this.distance && b.s >= this.distance && !Number.isFinite(b.finish))
+        b.finish = this.time + (dt * (this.distance - before)) / (b.s - before)
     }
     for (const hit of hits) this.impact(hit)
     if (p.unstable > 0.46 && inPlay(p)) {
@@ -640,10 +655,10 @@ export class Sprint {
       if (!b.landed || this.clock !== this.impactAt) b.swing = approach(b.swing, dt)
       if (!b.fall) animate(b, dt)
     }
-    if (p.s >= LENGTH && old < LENGTH && !p.fall && Math.abs(p.x) < 5.7) {
-      p.finish = this.time + dt * clamp((LENGTH - old) / (p.s - old), 0, 1)
+    if (p.s >= this.distance && old < this.distance && !p.fall && Math.abs(p.x) < 5.7) {
+      p.finish = this.time + dt * clamp((this.distance - old) / (p.s - old), 0, 1)
       this.time = p.finish
-      p.s = LENGTH
+      p.s = this.distance
       p.braking = false
       this.phase = 'finish'
       this.boosting = false

@@ -1,19 +1,27 @@
 import { junction } from './layout'
-import { at } from './road'
+import { at, heading } from './road'
 import { LENGTH, type Sprint } from './race'
 import { RECOVERY } from './tumble'
 import type { Inputs } from './input'
 const el = (id: string) => document.getElementById(id)!
 const map = el('map') as HTMLCanvasElement
 const g = map.getContext('2d')!
-const coords = Array.from({ length: LENGTH + 1 }, (_, s) => {
-  const p = at(s)
-  return [23 - p.z * 1.82, 140 - p.x * 1.82]
-})
-const route = new Path2D()
-for (const [x, y] of coords) route.lineTo(x, y)
 const bar = (name: string, value: number) => (el(name).style.transform = 'scaleX(' + value + ')')
 function drawMap(r: Sprint) {
+  // Show the next 185 m in the rider's direction of travel.
+  const station = Math.max(0, r.you.s - 22)
+  const base = at(station)
+  const angle = heading(r.you.s)
+  const project = (x: number, z: number): [number, number] => [
+    22 + 1.76 * ((x - base.x) * Math.sin(angle) - (z - base.z) * Math.cos(angle)),
+    99 - 1.33 * ((x - base.x) * Math.cos(angle) + (z - base.z) * Math.sin(angle)),
+  ]
+  const coords = (s: number, x = 0) => {
+    const point = at(s, x)
+    return project(point.x, point.z)
+  }
+  const route = new Path2D()
+  for (let s = station; s <= Math.min(LENGTH, station + 215); s += 2) route.lineTo(...coords(s))
   g.clearRect(0, 0, map.width, map.height)
   g.lineCap = 'round'
   g.lineJoin = 'round'
@@ -23,23 +31,23 @@ function drawMap(r: Sprint) {
   g.lineWidth = 7
   g.strokeStyle = '#fffef1cc'
   g.stroke(route)
-  const pier = at(junction, 21)
-  g.beginPath()
-  g.moveTo(...(coords[junction] as [number, number]))
-  g.lineTo(23 - pier.z * 1.82, 140 - pier.x * 1.82)
-  g.lineWidth = 4
-  g.strokeStyle = '#fbe3ad'
-  g.stroke()
+  if (Math.abs(station - junction) < 212) {
+    g.beginPath()
+    g.moveTo(...coords(junction))
+    g.lineTo(...coords(junction, 21))
+    g.lineWidth = 4
+    g.strokeStyle = '#fbe3ad'
+    g.stroke()
+  }
   for (const b of [...r.pack, r.you]) {
     const point = b.fall?.position
-    const x = Math.max(13, 23 - (point?.z ?? b.worldZ) * 1.82),
-      y = 140 - (point?.x ?? b.worldX) * 1.82
+    const [x, y] = project(point?.x ?? b.worldX, point?.z ?? b.worldZ)
     const player = b === r.you
     g.beginPath()
     if (player && !b.fall) {
       g.save()
       g.translate(x, y)
-      g.rotate(-b.course - b.slip)
+      g.rotate(angle - b.course - b.slip)
       g.moveTo(17, 0)
       g.lineTo(-11, -12)
       g.lineTo(-6, 0)
@@ -53,7 +61,7 @@ function drawMap(r: Sprint) {
     g.strokeStyle = '#1a1718'
     g.stroke()
   }
-  const [x, y] = coords[LENGTH]
+  const [x, y] = coords(LENGTH)
   for (let j = 0; j < 3; j++)
     for (let i = 0; i < 4; i++) {
       g.fillStyle = (i + j) % 2 ? '#161923' : 'white'

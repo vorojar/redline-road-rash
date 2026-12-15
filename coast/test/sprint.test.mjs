@@ -1,14 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Sprint, control, LENGTH, STEP } from '../src/race.ts'
+import { Sprint, control, STEP } from '../src/race.ts'
 import { at, heading } from '../src/road.ts'
 
+// Short race fixture for deterministic steering and photo-finish tests.
+const LENGTH = 200
 function tick(r, frames, changes = {}) {
   const input = { ...control(), ...changes }
   for (let i = 0; i < frames; i++) r.tick(STEP, input)
 }
 function start() {
-  const r = new Sprint(false)
+  const r = new Sprint(false, 200)
   r.start()
   tick(r, 270)
   assert.equal(r.phase, 'run')
@@ -55,7 +57,7 @@ test('three starting beats, all bikes wait for first throttle', () => {
 })
 
 test('pause freezes the countdown, then freezes motion, fuel and the race clock', () => {
-  const r = new Sprint(false)
+  const r = new Sprint(false, 200)
   r.start()
   for (const phase of ['count', 'run']) {
     tick(r, 48, { gas: true, boost: true })

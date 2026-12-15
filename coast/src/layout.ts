@@ -1,4 +1,4 @@
-export const LENGTH = 200
+export const LENGTH = 3600
 export const streets = [
   [-18, 36],
   [67, 140],

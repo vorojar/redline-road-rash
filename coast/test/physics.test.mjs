@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Sprint, STEP, control } from '../src/race.ts'
 function solo() {
-  const race = new Sprint(false)
+  const race = new Sprint(false, 200)
   race.start()
   race.pack = []
   race.cars = []
@@ -123,7 +123,7 @@ test('manual recovery is edge triggered, costs distance and cannot replenish fue
   r.dispose()
 })
 test('a real wreck trips following riders, restart frees the previous physics world', () => {
-  const r = new Sprint(false)
+  const r = new Sprint(false, 200)
   r.start()
   drive(r, 270)
   // Put a stationary wreck directly ahead. A free-running pack may

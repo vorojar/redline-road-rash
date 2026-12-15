@@ -1,16 +1,6 @@
+import { turns } from './track'
 import * as T from 'three/webgpu'
-import {
-  reflector,
-  screenUV,
-  texture,
-  uv,
-  mix,
-  vec3,
-  smoothstep,
-  positionWorld,
-  uniform,
-  vec2,
-} from 'three/tsl'
+import { texture, uv, vec3, smoothstep, positionWorld, uniform, vec2 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at, grade, heading } from './road'
 import { painted, label, light, yellowLight } from './paint'
@@ -175,24 +165,70 @@ export async function scenery(scene: T.Scene, low: boolean) {
     }
     return mesh(geom(p, t, ids), mat)
   }
-  const road = new T.MeshStandardNodeMaterial()
+  // Dry aggregate: broad diffuse skylight, 30% of the standard dielectric
+  // specular response, no water film or reflected copies of roadside objects.
+  const road = new T.MeshPhysicalNodeMaterial()
   const tex = texture(asphalt)
-  const dampMap = texture(rough, uv().mul(vec2(0.45, 0.16))).r
   const grain = texture(rough).r
-  const puddle = texture(rough, uv().mul(vec2(1.1, 0.69))).r
-  const wet = smoothstep(0.79, 0.966, dampMap.add(grain.mul(0.055)).add(puddle.sub(0.5).mul(0.105)))
-  const mirror = reflector({ resolutionScale: low ? 0.25 : 0.43, bounces: false, samples: 0 })
-  scene.add(mirror.target)
-  const distort = texture(normal).rg.sub(0.5).mul(vec2(0.008, 0.034))
-  mirror.uvNode = screenUV.flipX().add(distort)
-  road.emissiveNode = mirror.rgb.mul(wet.pow(2).mul(0.295).add(0.032))
-  road.colorNode = tex.rgb.mul(mix(vec3(0.62, 0.74, 0.91), vec3(0.19, 0.24, 0.32), wet))
-  road.roughnessNode = mix(0.69, 0.22, wet).add(grain.mul(0.055))
+  const wear = painted(768, 4096, (g) => {
+    g.fillStyle = '#fafafa'
+    g.fillRect(0, 0, 768, 4096)
+    // Eight soft wheel tracks running lengthwise through the four lanes.
+    for (const x of [73, 169, 242, 335, 433, 526, 599, 695]) {
+      const track = g.createLinearGradient(x - 28, 0, x + 28, 0)
+      track.addColorStop(0, '#36363600')
+      track.addColorStop(0.5, '#2424242c')
+      track.addColorStop(1, '#36363600')
+      g.fillStyle = track
+      g.fillRect(x - 28, 0, 56, 4096)
+    }
+    for (let n = 0; n < 22; n++) {
+      let x = 40 + 680 * rnd(),
+        y = 120 + 3800 * rnd()
+      if (n % 4 === 0) {
+        g.fillStyle = '#55555542'
+        g.strokeStyle = '#32323254'
+        g.lineWidth = 1.8
+        g.beginPath()
+        g.roundRect(x - 48, y - 49, 80 + rnd() * 68, 76 + rnd() * 113, 3)
+        g.fill()
+        g.stroke()
+      }
+      g.beginPath()
+      g.moveTo(x, y)
+      const dx = (rnd() - 0.5) * 5,
+        dy = (rnd() - 0.5) * 8
+      for (let j = 0; j < 31; j++) {
+        x += dx + (rnd() - 0.5) * 9
+        y += dy + (rnd() - 0.5) * 10
+        g.lineTo(x, y)
+        if (j === 15) {
+          g.lineTo(x + 14, y - 7)
+          g.lineTo(x + 21, y - 15)
+          g.moveTo(x, y)
+        }
+      }
+      g.strokeStyle = '#22222295'
+      g.lineWidth = 0.85 + rnd() * 1.6
+      g.stroke()
+    }
+  })
+  wear.colorSpace = T.NoColorSpace
+  wear.wrapT = T.RepeatWrapping
+  const mask = texture(wear, uv().mul(vec2(4.7 / 11.7, 4.7 / 62))).r
+  const variation = texture(rough, uv().mul(vec2(0.29, 0.086))).r
+  road.colorNode = tex.rgb
+    .mul(vec3(0.76, 0.79, 0.85))
+    .mul(mask)
+    .mul(variation.mul(0.26).add(0.8))
+  road.specularIntensity = 0.3
+  road.roughnessNode = grain.mul(0.17).add(0.74)
   road.normalMap = normal
-  road.normalScale.setScalar(0.47)
-  ribbon(road, -5.85, 5.85, 0, -22, 310, 4.7)
-  const white = std('#e5e1cb', 0.43),
-    amber = std('#ffb42a', 0.47)
+  road.normalScale.setScalar(0.77)
+  const endRoad = LENGTH + 106
+  ribbon(road, -5.85, 5.85, 0, -22, endRoad, 4.7)
+  const white = std('#e5e1cb', 0.81),
+    amber = std('#ffb42a', 0.78)
   const charcoal = std('#24252a'),
     zinc = std('#abb0b6', 0.38, 0.67)
   const dark = std('#4b4441', 0.7, 0.23)
@@ -238,14 +274,14 @@ export async function scenery(scene: T.Scene, low: boolean) {
   }
   const edgeMat = new T.MeshStandardMaterial({ map: stone, normalMap: relief, color: 0x857565 })
   for (const side of [-1, 1]) {
-    ribbon(white, side * 5.16 - 0.076, side * 5.16 + 0.076, 0.012, -20, 309, 5)
-    ribbon(amber, side * 0.118 - 0.052, side * 0.118 + 0.052, 0.013, -20, 309, 5)
-    ribbon(edgeMat, side * 6.8 - 1.02, side * 6.8 + 1.02, -0.02, -22, 310, 3.1)
-    for (let s = -12; s < 294; s += 5) {
+    ribbon(white, side * 5.16 - 0.076, side * 5.16 + 0.076, 0.012, -20, endRoad, 5)
+    ribbon(amber, side * 0.118 - 0.052, side * 0.118 + 0.052, 0.013, -20, endRoad, 5)
+    ribbon(edgeMat, side * 6.8 - 1.02, side * 6.8 + 1.02, -0.02, -22, endRoad, 3.1)
+    for (let s = -12; s < endRoad; s += 5) {
       box(s, 0.12 * side, 0.035, 0.089, 0.026, 0.16, gold)
       if (s % 2 === 0) box(s, side * 2.63, 0.009, 0.094, 0.013, 2.45, white)
     }
-    for (let s = -16; s < 296; s += 4) {
+    for (let s = -16; s < endRoad; s += 4) {
       if (side > 0 && inTown(s)) continue
       box(s, 5.78 * side, 0.366, 0.118, 0.772, 0.14, dark)
       if (s % 8 === 0) {
@@ -266,7 +302,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
     const pos: number[] = [],
       t: number[] = [],
       ids: number[] = []
-    for (let i = 0; i <= 624; i++)
+    for (let i = 0; i <= (endRoad + 16) * 2; i++)
       for (let j = 0; j < profile.length; j++) {
         const [dx, y] = profile[j]
         pos.push(...at(-16 + i * 0.5, side * (5.68 + dx), y).toArray())
@@ -294,7 +330,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const p: number[] = [],
     t: number[] = [],
     ids: number[] = []
-  for (let i = 0; i <= 340; i++) {
+  for (let i = 0; i <= endRoad + 25; i++) {
     const s = i - 25
     const height = 13 + 6 * sin(s * 0.094) + 3 * cos(s * 0.16)
     for (let j = 0; j <= 24; j++) {
@@ -357,13 +393,15 @@ export async function scenery(scene: T.Scene, low: boolean) {
       const base = at(s, side * (6 + rnd() * 0.92), -0.13)
       for (let b = 0; b < (low ? 4 : 10); b++) {
         const h = 0.2 + rnd() * 0.65
-        const g = new T.ConeGeometry(0.035, h, 3, 1, true).rotateZ(0.56 - rnd() * 1.2).rotateY(rnd() * 5)
+        const g = new T.ConeGeometry(0.035, h, 3, 1, true)
+          .rotateZ(0.56 - rnd() * 1.2)
+          .rotateY(rnd() * 5)
         grass.push(g.translate(base.x + rnd() * 0.18, base.y + h * 0.5, base.z + rnd() * 0.18))
       }
     }
   }
   mesh(mergeGeometries(grass), scrub)
-  for (let s = -11; s < 298; s += 10 + rnd() * 12) {
+  for (let s = -11; s < endRoad; s += 10 + rnd() * 12) {
     if (inTown(s)) continue
     const size = 4 + rnd() * 6
     const base = at(s, 9.6 + rnd() * 2, size * 0.49 - 0.64)
@@ -395,6 +433,23 @@ export async function scenery(scene: T.Scene, low: boolean) {
       4 + rnd() * 7,
     )
   }
+  // The outlying stacks and trees use a coarser silhouette along the long coast.
+  const stackGeometry = new T.DodecahedronGeometry(1, 0)
+  const stacks = new T.InstancedMesh(stackGeometry, crag, Math.ceil((endRoad - 287) / 4) * 2)
+  const transform = new T.Object3D()
+  let instance = 0
+  for (let s = 287; s < endRoad; s += 4) {
+    for (const side of [-1, 1]) {
+      transform.position.copy(at(s, side * (8.95 + rnd()), side < 0 ? -5.5 : 0))
+      transform.rotation.y = rnd() * PI
+      transform.scale.set(2.2 + rnd(), side < 0 ? 6.2 + rnd() : 1.3 + rnd() * 4, 3 + rnd())
+      transform.updateMatrix()
+      stacks.setMatrixAt(instance++, transform.matrix)
+    }
+  }
+  stacks.count = instance
+  stacks.receiveShadow = true
+  scene.add(stacks)
   // A headland closes the sightline beyond the finish. Keep the real road
   // inside the opening so the camera can follow the winner past the banner.
   for (let k = 0; k < 21; k++) {
@@ -402,7 +457,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
     const outside = Math.abs(x) > 9
     const radius = outside ? 4 + rnd() * 3 : 4
     const y = outside ? rnd() * 6 : 12.8 + rnd() * 2
-    rock(at(283 + rnd() * 9, x, y), radius, outside ? 13 + rnd() * 9 : 7, 9 + rnd() * 6)
+    rock(at(LENGTH + 83.0 + rnd() * 9, x, y), radius, outside ? 13 + rnd() * 9 : 7, 9 + rnd() * 6)
   }
   const portal = std('#696258')
   const voidMat = new T.MeshBasicMaterial({ color: 0x08090c })
@@ -412,23 +467,32 @@ export async function scenery(scene: T.Scene, low: boolean) {
   face.lineTo(6.2, 2)
   face.absarc(0, 2, 6.2, 0, PI, false)
   face.closePath()
-  const hole = new T.ShapeGeometry(face).rotateY(-heading(271))
-  const back = at(272)
+  const hole = new T.ShapeGeometry(face).rotateY(-heading(LENGTH + 71.0))
+  const back = at(LENGTH + 72.0)
   batch(hole.translate(back.x, back.y, back.z), voidMat)
   for (const side of [-1, 1]) {
-    box(271, side * 6.47, 1, 1.1, 3, 1.25, portal)
+    box(LENGTH + 71.0, side * 6.47, 1, 1.1, 3, 1.25, portal)
     for (let k = 0; k < 4; k++)
-      box(270.32, side * 6.31, 0.32 + k * 0.55, 0.54, 0.55, 0.15, k % 2 ? charcoal : amber)
+      box(LENGTH + 70.32, side * 6.31, 0.32 + k * 0.55, 0.54, 0.55, 0.15, k % 2 ? charcoal : amber)
   }
   for (let k = 0; k < 25; k++) {
     const a = ((k + 0.5) * PI) / 25
-    box(271, cos(a) * 6.47, 2 + sin(a) * 6.47, 1.09, 0.853, 1.25, k % 4 === 0 ? silver : portal, a)
+    box(
+      LENGTH + 71.0,
+      cos(a) * 6.47,
+      2 + sin(a) * 6.47,
+      1.09,
+      0.853,
+      1.25,
+      k % 4 === 0 ? silver : portal,
+      a,
+    )
   }
   for (const side of [-1, 1])
     for (let k = 0; k < 3; k++) {
-      box(271.45, side * (3.4 - k * 0.55), 5.8 - k * 0.52, 0.61, 0.16, 0.32, gold)
+      box(LENGTH + 71.45, side * (3.4 - k * 0.55), 5.8 - k * 0.52, 0.61, 0.16, 0.32, gold)
     }
-  for (const s of [250, 257, 264]) {
+  for (const s of [LENGTH + 50.0, LENGTH + 57.0, LENGTH + 64.0]) {
     const treePos = at(s, -7.1, 3.15)
     batch(
       new T.PlaneGeometry(9.8, 7.7).rotateY(-heading(s)).translate(treePos.x, treePos.y, treePos.z),
@@ -483,8 +547,9 @@ export async function scenery(scene: T.Scene, low: boolean) {
     }),
     side: T.DoubleSide,
   })
-  for (const start of [24, 92, 158, 226]) {
-    const side = start === 92 || start === 226 ? 1 : -1
+  for (const turn of turns) {
+    const start = turn.start + 10,
+      side = turn.angle < 0 ? 1 : -1
     for (let j = 0; j < 4; j++) {
       const s = start + 6 * j
       box(s, side * 5.92, 1, 0.065, 2, 0.065, dark)
@@ -546,14 +611,25 @@ export async function scenery(scene: T.Scene, low: boolean) {
     }
   }
   for (const s of [67, 171, 281]) pole(at(s, 6.56), 0.092, 0.15, 7.65, dark)
+  for (let s = 500; s < LENGTH; s += 500) {
+    const marker = new T.MeshBasicMaterial({
+      map: label(LENGTH - s + ' M', '#182226', '#ffca54', 4),
+      side: T.DoubleSide,
+    })
+    box(s, 5.99, 1.37, 0.083, 2.74, 0.083, dark)
+    const center = at(s, 6.15, 2.75)
+    batch(
+      new T.PlaneGeometry(2.46, 0.78)
+        .rotateY(-heading(s) - 0.14)
+        .translate(center.x, center.y, center.z),
+      marker,
+    )
+  }
   const wind = await street
   for (const [m, geos] of markings) mesh(mergeGeometries(geos), m, true)
   return (s: number, camera: T.Camera, time: number) => {
     clock.value = time
     wind(time)
-    mirror.target.position.copy(at(s + 2, 0, 0.008))
-    mirror.target.rotation.set(-PI / 2 + Math.atan(grade(s + 2)), -heading(s + 2), 0, 'YXZ')
-    mirror.target.updateMatrixWorld()
     dome.position.copy(camera.position)
     sea.position.copy(camera.position)
     sea.scale.y = (camera.position.y + 18) / 18

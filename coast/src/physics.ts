@@ -48,7 +48,7 @@ export class Circuit {
   private traffic = new Map<Car, Sedan>()
   private events = new R.EventQueue(true)
   private unused = [8, 16, 32, 64]
-  constructor() {
+  constructor(distance = LENGTH) {
     const w = this.world
     w.timestep = STEP
     w.maxCcdSubsteps = 4
@@ -70,18 +70,22 @@ export class Circuit {
       )
       this.info.set(c.handle, { kind })
     }
-    const section = (s: number, x: number, kind: string) => {
+    const section = (s: number, x: number, kind: string, span = 1) => {
       const a = at(s, x),
-        b = at(s + 1, x),
+        b = at(s + span, x),
         dir = b.clone().sub(a)
       wall(a.lerp(b, 0.5), Math.atan2(dir.x, -dir.z), 0.18, 1.14, dir.length() + 0.05, kind)
     }
     const points: number[] = [],
       indices: number[] = []
-    for (let s = -21; s <= 300; s++) {
+    for (let s = -21; s <= distance + 100; s++) {
       const i = points.length / 3
       for (const x of [-10, 0, 6, 24]) points.push(...at(s, x).toArray())
       if (s > -21) for (let j = i; j < i + 3; j++) indices.push(j - 4, j - 3, j, j, j - 3, j + 1)
+      if (s >= 300) {
+        if (s % 4 === 0) for (const side of [-1, 1]) section(s, side * 5.68, '护栏', 4)
+        continue
+      }
       section(s, -5.68, '护栏')
       if (s % 4 === 0) {
         const a = at(s, -6.47),
@@ -117,8 +121,9 @@ export class Circuit {
       )
     wall(at(junction, 22.78), heading(junction), 1.2, 5, 7.7, '码头尽头')
     for (const s of planters) wall(at(s, 6.53), heading(s), 0.72, 0.91, 1.7, '花箱')
-    for (const side of [-1, 1]) wall(at(LENGTH, 5.86 * side), heading(LENGTH), 0.22, 6, 0.22, '终点门')
-    wall(at(LENGTH, 7.4), heading(LENGTH), 2.96, 1.36, 0.2, '终点围挡')
+    for (const side of [-1, 1])
+      wall(at(distance, 5.86 * side), heading(distance), 0.22, 6, 0.22, '终点门')
+    wall(at(distance, 7.4), heading(distance), 2.96, 1.36, 0.2, '终点围挡')
   }
   dispose() {
     this.events.free()
@@ -169,6 +174,16 @@ export class Circuit {
   }
   // The ambient driver requests a lane and a cruise speed. External
   // impulses and angular momentum survive the step and decay under tyre grip.
+  recycleCar(c: Car, station: number) {
+    const entry = this.traffic.get(c)!
+    this.info.delete(entry.body.collider(0).handle)
+    this.world.removeRigidBody(entry.body)
+    this.traffic.delete(c)
+    c.s = station
+    c.x = entry.lane
+    c.v = entry.cruise
+    c.yaw = 0
+  }
   moveCar(c: Car) {
     let car = this.traffic.get(c)
     if (!car) {
@@ -197,7 +212,7 @@ export class Circuit {
     }
     const { body, lane, cruise, before, drift } = car
     const pos = body.translation()
-    const next = Math.min(297, Math.max(-19, c.s + cruise * STEP))
+    const next = Math.min(LENGTH + 97, Math.max(-19, c.s + cruise * STEP))
     before.subVectors(at(next, c.x + (lane - c.x) * STEP * 1.9), at(c.s, c.x)).divideScalar(STEP)
     before.y = 0
     drift.multiplyScalar(Math.exp(-2.8 * STEP))

@@ -1,3 +1,4 @@
+import { LENGTH } from './layout.ts'
 // Angles are measured clockwise from the initial straight. The easing function
 // leaves zero curvature at the joins so the rider can unwind the steering.
 export const turns = [
@@ -5,6 +6,19 @@ export const turns = [
   { start: 81, end: 126, angle: -0.94, name: '港湾急弯' },
   { start: 144, end: 191, angle: 0.48, name: '海滨弯' },
 ]
+// Alternating sweeping headlands, hairpins and fast approaches. Each pair
+// returns to the prevailing bearing so the coastline never folds onto itself.
+for (let i = 0, start = 256; start < LENGTH - 185; i++) {
+  const span = [86, 99, 65, 90, 73][i % 5]
+  const angle = [-0.81, 0.73, -0.67, 0.92, -0.76, 0.64][i % 6]
+  const mid = start + span + 23 + (i % 4) * 9
+  if (mid + span > LENGTH - 40) break
+  turns.push(
+    { start, end: start + span, angle, name: '海岬弯' },
+    { start: mid, end: mid + span, angle: -angle, name: '回湾' },
+  )
+  start = mid + span + 47 + (i % 3) * 20
+}
 export function heading(s: number) {
   let yaw = 0
   for (const c of turns) {

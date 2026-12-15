@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mix, texture, vec3 } from 'three/tsl'
 import { helmetFinish } from './racewear'
+import { LENGTH } from './layout'
 import { rideHeight } from './contact'
 import { at, grade, heading, elevation } from './road'
 import { clamp, type Bike, type Sprint } from './race'
@@ -14,6 +15,8 @@ import { decal, light, shadow, redLight, yellowLight } from './paint'
 import { custom, trimCar } from './custom'
 import type { Tumble } from './tumble'
 const V = T.Vector3
+// Short, diffuse lamp spill on the dry road. Keep the actual lamps bright.
+const spill = 0.3
 const up = new V(0, 1, 0)
 const q = new T.Quaternion()
 const clamp01 = (n: number) => clamp(n, 0, 1)
@@ -239,9 +242,9 @@ export async function garage(scene: T.Scene) {
     leathers(rider, new T.Color(color), number, i)
     const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
     const lamps = custom(body, wheels, new T.Color(color), number)
-    const beam = decal(root, yellowLight, 3.25, 6.95, 0.17, true)
+    const beam = decal(root, yellowLight, 3.25, 6.95, 0.17 * spill, true)
     beam.position.set(0, 0.042, -3.72)
-    const pool = decal(root, redLight, 0.54, 3.6, 0.62, true)
+    const pool = decal(root, redLight, 0.78, 2.4, 0.62 * spill, true)
     pool.position.set(0, 0.028, 1.58)
     const ao = decal(root, shadow, 1.6, 3.6, 0.98)
     ao.position.y = 0.023
@@ -256,7 +259,12 @@ export async function garage(scene: T.Scene) {
       return nitro
     })
     return (b: Bike, r: Sprint) => {
-      root.visible = i === 0 || (r.phase !== 'grid' && r.phase !== 'finish' && b.s < 270)
+      root.visible =
+        i === 0 ||
+        (r.phase !== 'grid' &&
+          r.phase !== 'finish' &&
+          b.s < r.distance + 70 &&
+          Math.abs(b.s - r.you.s) < 370)
       const fall = b.fall
       doll.visible = root.visible && !!fall
       if (!root.visible) return
@@ -309,7 +317,7 @@ export async function garage(scene: T.Scene) {
         0.028 + curb,
         1.58 * Math.cos(b.yaw),
       )
-      pool.material.opacity = b.braking ? 0.95 : 0.54
+      pool.material.opacity = (b.braking ? 0.95 : 0.54) * spill
       for (const [axle, patch] of contacts.entries()) {
         patch.visible = !fall
         const z = wheels[axle].position.z
@@ -336,13 +344,13 @@ export async function garage(scene: T.Scene) {
     const ao = decal(root, shadow, 3.6, 6, 0.95)
     ao.position.y = 0.032
     for (const side of [-1, 1]) {
-      decal(root, yellowLight, 2.36, 6, 0.18, true).position.set(0.61 * side, 0.046, -3.8)
+      decal(root, yellowLight, 2.36, 6, 0.18 * spill, true).position.set(0.61 * side, 0.046, -3.8)
       light(root, yellowLight, 1.55, 0.58, 1.12).position.set(0.61 * side, 0.79, -2.15)
       light(root, redLight, 0.65, 0.32, 1.34).position.set(0.64 * side, 0.79, 2.15)
-      decal(root, redLight, 0.64, 3.1, 0.38, true).position.set(0.64 * side, 0.034, 2.38)
+      decal(root, redLight, 0.76, 2.3, 0.38 * spill, true).position.set(0.64 * side, 0.034, 2.38)
     }
     return (s: number, x: number, reverse: boolean, yaw: number) => {
-      root.visible = s < 290 && s > -12
+      root.visible = s > -12 && s < LENGTH + 110
       if (!root.visible) return
       root.position.copy(at(s, x, -0.026))
       root.rotation.set(

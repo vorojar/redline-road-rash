@@ -8,8 +8,8 @@ import test from 'node:test'
 
 test('high-speed fall rotates the rider, keeps joints above the road, then settles and braces', () => {
   for (const side of [-1, 1]) {
-    const field = new Circuit()
-    const rider = new Sprint().you
+    const field = new Circuit(200)
+    const rider = new Sprint(true, 200).you
     rider.v = 36
     for (let i = 0; i < 90; i++) animate(rider, STEP)
     const f = new Tumble(field, 50, -4.94 * side, 36, side, 0, -side * 0.34, pose(rider, 1, false))

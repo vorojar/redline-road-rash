@@ -14,6 +14,8 @@ const text = (id: string, s: string) => {
   if ($(id).textContent !== s) $(id).textContent = s
 }
 const params = new URLSearchParams(location.search)
+const distanceLabel = (LENGTH / 1000).toFixed(1) + ' KM'
+for (const node of document.querySelectorAll('[data-length]')) node.textContent = distanceLabel
 const practice = params.has('test')
 const low = matchMedia('(pointer:coarse)').matches || params.has('touch')
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
@@ -29,7 +31,7 @@ const audio = new Sound()
 let race = new Sprint(assisted),
   peak = 0
 let ready = false
-const recordKey = assisted ? 'redline.brawl.v1' : 'redline.sunset-sprint.v3'
+const recordKey = assisted ? 'redline.coast3600.auto' : 'redline.coast3600.manual'
 let record = Infinity
 if (!practice)
   try {

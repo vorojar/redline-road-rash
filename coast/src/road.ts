@@ -1,10 +1,11 @@
+import { LENGTH } from './layout.ts'
 import { Vector3 } from 'three/webgpu'
 
 import { heading, curvature } from './track.ts'
 export { heading, grade } from './track.ts'
 export const elevation = (s: number) => -0.014 * s - (0.047 / 0.036) * Math.sin(s * 0.036)
 const samples = [new Vector3()]
-for (let i = 1; i <= 400; i++) {
+for (let i = 1; i <= LENGTH + 140; i++) {
   const a = heading(i - 0.5)
   samples.push(samples[i - 1].clone().add(new Vector3(Math.sin(a), 0, -Math.cos(a))))
 }

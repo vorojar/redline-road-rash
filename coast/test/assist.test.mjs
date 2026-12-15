@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Sprint, control, STEP } from '../src/race.ts'
 
 function simulate(input, check) {
-  const r = new Sprint()
+  const r = new Sprint(true, 200)
   r.start()
   let kicks = 0,
     braked = false,
@@ -51,7 +51,7 @@ for (const [steer, reason, carIndex] of [
   [1, '追尾', 0],
 ]) {
   test('explicit steering overrides traffic assist: ' + reason, () => {
-    const r = new Sprint()
+    const r = new Sprint(true, 200)
     r.start()
     try {
       let warning = false
@@ -96,7 +96,7 @@ test('letting go after the oncoming traffic warning leaves room to dodge', () =>
   )
 })
 test('a side scrape slows and deflects the rider without a forced fall', () => {
-  const r = new Sprint()
+  const r = new Sprint(true, 200)
   r.start()
   r.pack = []
   r.cars = [{ s: 20, x: 3.58, v: 16 }]
@@ -113,7 +113,7 @@ test('a side scrape slows and deflects the rider without a forced fall', () => {
   }
 })
 test('brake holds still without reversing, pause freezes and restarting keeps assist', () => {
-  const r = new Sprint()
+  const r = new Sprint(true, 200)
   r.start()
   for (let i = 0; i < 375; i++) r.tick(STEP, { ...control(), brake: true })
   assert.equal(r.you.v, 0)

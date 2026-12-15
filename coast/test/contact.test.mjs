@@ -4,7 +4,7 @@ import { Sprint, STEP, control } from '../src/race.ts'
 import { strikeContact } from '../src/contact.ts'
 
 test('two bikes inside the old range can be out of reach on either side', () => {
-  const r = new Sprint()
+  const r = new Sprint(true, 200)
   for (const side of [-1, 1]) {
     const b = r.you,
       target = r.pack[0]
@@ -24,7 +24,7 @@ test('two bikes inside the old range can be out of reach on either side', () => 
 })
 
 test('punch and kick make distinct contact flashes, sound and hit pauses', () => {
-  const r = new Sprint()
+  const r = new Sprint(true, 200)
   r.start()
   const strikes = []
   for (let i = 0; i < 1800 && r.phase !== 'finish'; i++) {
