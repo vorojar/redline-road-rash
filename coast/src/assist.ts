@@ -24,10 +24,10 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
     const rival = r.nearest
     if (rival) {
       const dx = rival.x - b.x
-      lateral += clamp((dx - sign(dx) * 1.14) * 4, 2.8)
+      lateral += clamp((dx - sign(dx) * 1.03) * 7, 2.8)
       // Match a nearby opponent briefly to keep a second strike in reach.
       if (!boost && !c.brake && !rival.hit && abs(rival.v - b.v) < 5)
-        b.v = blend(b.v, rival.v + clamp((rival.s - b.s) * 1.4, 2), 2, dt)
+        b.v = blend(b.v, rival.v + clamp((rival.s - b.s) * 4.8, 4), 6, dt)
     }
   }
   let left = -4.15,
@@ -48,9 +48,9 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
         if (s - b.s < -2.5 || s - b.s > max(6, b.v * 0.54) || abs(x - b.x) > 2) continue
         lateral += b.x < x ? -4.8 : 4.8
       }
-    } else if (abs(o.s - b.s) < 3.4 && abs(o.x - b.x) < 1.18) {
+    } else if (abs(o.s - b.s) < 3.4 && abs(o.x - b.x) < 1.01) {
       const dx = b.x - o.x
-      lateral += sign(dx || 1) * (1.18 - abs(dx)) * 13
+      lateral += sign(dx || 1) * (1.01 - abs(dx)) * 13
     }
   }
   const sideways =

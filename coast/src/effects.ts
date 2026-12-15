@@ -21,16 +21,16 @@ export function impacts(scene: T.Scene) {
   )
   streaks.frustumCulled = false
   scene.add(streaks)
-  const glow = light(streaks, yellowLight, 1.25, 1.25, 1)
+  const glow = light(streaks, yellowLight, 0.47, 0.47, 1)
   return (race: Sprint) => {
     const b = race.burst,
       age = race.clock - b.at
-    streaks.visible = age < 0.39 && race.phase !== 'finish'
+    streaks.visible = age < 0.216 && race.phase !== 'finish'
     if (!streaks.visible) return
     streaks.position.copy(at(b.s, b.x, b.y))
     streaks.rotation.y = -heading(b.s)
-    glow.material.opacity = Math.max(0, 2.6 - age * 24)
-    streaks.material.opacity = 1 - age / 0.39
+    glow.material.opacity = Math.max(0, 1.35 - age * 16)
+    streaks.material.opacity = 1 - age / 0.216
     for (let i = 0; i < count; i++) {
       const speed = 2 + 4 * Math.sin(i * 3.8) ** 2
       const dx = b.side * speed * (0.43 + Math.cos(i * 2.4)),
@@ -229,7 +229,13 @@ export function skidMarks(scene: T.Scene) {
     }
     last = r.clock
     const b = r.you
-    if (r.phase !== 'run' || b.fall || b.invulnerable > 1 || b.v < 7 || (!b.braking && b.slide < 0.21)) {
+    if (
+      r.phase !== 'run' ||
+      b.fall ||
+      b.invulnerable > 1 ||
+      b.v < 7 ||
+      (!b.braking && b.slide < 0.21)
+    ) {
       prior = []
       return
     }

@@ -17,12 +17,15 @@ function clip(...keys: Key[]) {
     return keys[keys.length - 1][1]
   }
 }
-// Contact is 224 ms after release from the wind-up. Each track returns
-// to neutral independently so the body follows the fist on the way out.
-const cock = clip([-0.46, 0], [-0.15, 0.56], [0, 0.64], [0.081, 1], [0.193, 0])
-const jab = clip([0.071, 0], [0.14, 0.25], [0.224, 1], [0.258, 0.97], [0.38, 0.26], [0.5, 0])
-const torso = clip([-0.45, 0], [0.058, -0.43], [0.215, 0.94], [0.282, 1], [0.405, -0.08], [0.5, 0])
-const stagger = clip([0, 0], [0.22, 0.2], [0.37, 0.96], [0.44, 1], [0.5, 0])
+// The pelvis leads the reach. The elbow returns before the shoulder unwinds.
+const weight = clip([-0.46, 0], [0.035, -0.35], [0.155, 1], [0.27, 0.92], [0.46, 0])
+const cock = clip([-0.46, 0], [-0.13, 0.45], [0.078, 1], [0.188, 0])
+const jab = clip([0.066, 0], [0.15, 0.29], [0.224, 1], [0.248, 1], [0.347, 0.28], [0.5, 0])
+const chamber = clip([0, 0], [0.12, 1], [0.19, 0.8], [0.238, 0], [0.36, 0.82], [0.5, 0])
+const heel = clip([0.118, 0], [0.167, 0.28], [0.223, 1], [0.268, 1], [0.398, 0])
+const torso = clip([-0.46, 0], [0.063, -0.42], [0.197, 1], [0.267, 0.96], [0.423, -0.095], [0.5, 0])
+const stagger = clip([0, 0], [0.16, 0.16], [0.31, 0.72], [0.4, 1], [0.47, 0])
+const snap = clip([0, 0], [0.13, -0.12], [0.29, 0.33], [0.38, 1], [0.47, 0])
 const plant = clip([0, 1], [1.4, 0.97], [3.5, 0.46], [6.6, 0])
 const crouch = clip([0, 0], [7, 0.22], [20, 0.51], [35, 0.94], [48, 1])
 const remount = clip([0, 0.84], [0.15, 1], [0.41, 0.05], [0.55, -0.1], [0.76, 0])
@@ -61,9 +64,11 @@ export function pose(b: Bike, time: number, winning: boolean) {
   const a = b.posture,
     phase = 0.5 - b.swing
   const wind = b.swing > 0 ? cock(phase) : 0,
-    extension = jab(phase),
+    extension = b.kick ? heel(phase) : jab(phase),
+    transfer = weight(phase),
     rotation = torso(phase)
   const recoil = stagger(b.hit),
+    whiplash = snap(b.hit) * (b.zone === 'head' ? 1.3 : b.zone === 'lower' ? 0.48 : 1),
     mount = remount(1.1 - b.invulnerable),
     shift = change(a.shift)
   const breath = sin(time * 2.8) * 0.009 * (1 - 0.76 * a.crouch)
@@ -73,18 +78,25 @@ export function pose(b: Bike, time: number, winning: boolean) {
   const stride = a.step
   const move = a.back * sin(stride * PI * 2)
   const hips = new V(
-    inside * 0.145 - 0.05 * a.foot * (1 - a.back) + move * 0.026,
-    0.937 - 0.025 * a.foot + 0.065 * mount + 0.013 * abs(move),
+    b.side * transfer * (b.kick ? 0.137 : 0.079) +
+      b.hurtSide * recoil * (b.zone === 'lower' ? 0.103 : 0.034) +
+      inside * 0.145 -
+      0.05 * a.foot * (1 - a.back) +
+      move * 0.026,
+    0.937 + 0.033 * transfer - 0.025 * a.foot + 0.065 * mount + 0.013 * abs(move),
     0.286 + low * 0.058 - 0.048 * a.brace + 0.03 * mount,
   )
   const twist =
-    b.side * rotation * 0.66 +
-    b.hurtSide * 0.32 * recoil +
+    b.side * rotation * (b.kick ? -0.39 : 0.37) +
+    b.hurtSide * (b.zone === 'lower' ? -0.32 : 0.51) * recoil +
     b.guardSide * 0.33 * a.guard -
     0.13 * inside -
     0.35 * a.back
   const shoulders = new V(
-    inside * 0.228 + b.side * 0.158 * rotation + b.hurtSide * 0.166 * recoil - 0.043 * a.foot,
+    inside * 0.228 +
+      b.side * (b.kick ? -0.1 : 0.268) * rotation +
+      b.hurtSide * 0.205 * recoil -
+      0.043 * a.foot,
     1.38 +
       0.04 * a.foot +
       0.045 * a.brace -
@@ -104,16 +116,29 @@ export function pose(b: Bike, time: number, winning: boolean) {
   const neck = shoulders.clone().add(new V(0, 0.01, -0.071).applyAxisAngle(up, twist))
   const head = neck
     .clone()
-    .add(new V(-inside * 0.131, 0.354, -0.035 - 0.052 * shift + 0.054 * recoil).setLength(0.37))
-  const look = -a.look - b.side * extension * 0.67 + 0.13 * a.foot * sin(time * 0.97) - 0.82 * a.back
+    .add(
+      new V(
+        b.hurtSide * whiplash * 0.149 - inside * 0.131,
+        0.354,
+        -0.035 - 0.052 * shift + 0.054 * recoil,
+      ).setLength(0.37),
+    )
+  const look =
+    -b.hurtSide * whiplash * 0.74 -
+    b.side * wind * 0.46 -
+    a.look -
+    b.side * extension * 0.67 +
+    0.13 * a.foot * sin(time * 0.97) -
+    0.82 * a.back
   function limb(k: number) {
     const start = shoulders.clone().add(new V(k * 0.206, -0.025, 0).applyAxisAngle(up, twist))
     const hand = new V(k * 0.308, 0, 0.122).applyAxisAngle(up, -b.fork).add(new V(0, 1.256, -0.43))
     if (k === b.side && !b.kick) {
-      hand.lerp(start.clone().add(new V(k * 0.185, 0.092, -0.17)), wind)
-      hand.lerp(start.clone().add(new V(k * 0.582, 0.073, -0.06)), extension)
+      hand.lerp(start.clone().add(new V(k * 0.105, 0.159, -0.14)), wind)
+      const direction = b.aim ? b.aim.clone().sub(start) : new V(k, 0.12, -0.1)
+      hand.lerp(start.clone().add(direction.setLength(0.59)), extension)
     }
-    if (k === b.guardSide) hand.lerp(neck.clone().add(new V(k * 0.143, 0.167, -0.153)), a.guard)
+    if (k === b.guardSide) hand.lerp(neck.clone().add(new V(k * 0.205, 0.2, -0.118)), a.guard)
     hand.lerp(start.clone().add(new V(k * 0.4, 0.012, -0.109)), recoil * 0.79)
     if (k < 0) hand.lerp(start.clone().add(new V(-0.16, 0.52, 0.084)), victory)
     hand.sub(start).clampLength(0.1, 0.59).add(start)
@@ -128,14 +153,23 @@ export function pose(b: Bike, time: number, winning: boolean) {
     )
     foot.lerp(ground, max(k < 0 ? a.foot : a.back, mount * 0.76))
     if (k === b.side && b.kick) {
-      foot.lerp(thigh.clone().add(new V(k * 0.27, -0.22, -0.27)), wind)
-      foot.lerp(thigh.clone().add(new V(k * 0.831, 0.035, -0.11)), extension)
+      foot.lerp(thigh.clone().add(new V(k * 0.32, -0.13, -0.22)), chamber(phase))
+      const direction = b.aim ? b.aim.clone().sub(thigh) : new V(k, 0.03, -0.14)
+      foot.lerp(thigh.clone().add(direction.setLength(0.845)), extension)
     }
     // Boot clearance is measured vertically in world space while the chassis leans.
     foot.y = max(foot.y, (0.108 - foot.x * sin(b.tilt)) / max(0.45, cos(b.tilt)))
     foot.sub(thigh).clampLength(0.1, 0.848).add(thigh)
-    const armPole = new V(k * (0.71 + 0.36 * low + 0.24 * wind), -0.73 + 0.41 * a.guard, 0.56)
-    const kneePole = new V(k * (0.4 + max(0, k * inside) * 1.17), -0.1, -1)
+    const armPole = new V(
+      k * (0.71 + 0.36 * low + 0.24 * wind),
+      -0.73 + 0.69 * wind + 0.41 * a.guard,
+      0.56,
+    )
+    const kneePole = new V(
+      k * (0.4 + max(0, k * inside) * 1.17),
+      -0.1 + (b.kick && k === b.side ? chamber(phase) * 0.92 : 0),
+      -1,
+    )
     return { start, hand, armPole, thigh, foot, kneePole }
   }
   return { hips, shoulders, neck, head, look, twist, extension, limb }

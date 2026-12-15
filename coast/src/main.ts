@@ -309,6 +309,13 @@ async function init() {
         }
       }
     }
+    if (!reduced && race.phase === 'run') {
+      const age = race.clock - race.impactAt
+      const pulse = Math.max(0, 1 - age / 0.21) ** 2 * race.impactSide
+      camera.translateX(0.073 * pulse)
+      camera.rotateZ(0.015 * pulse)
+      camera.fov -= Math.abs(pulse) * 3.35
+    }
     camera.filmOffset = -35 * 0.18 * 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * glide
     camera.position.copy(eye)
     camera.lookAt(target)
@@ -333,11 +340,17 @@ async function init() {
     const h = Math.min(0.1, dt)
     const c = inputs.read()
     document.body.classList.toggle('gamepad', inputs.gamepad && !inputs.touch)
-    lag += h
+    const freeze = race.phase === 'run' ? Math.min(h, race.hitStop) : 0
+    race.hitStop -= freeze
+    lag += h - freeze
     while (lag >= STEP) {
       race.tick(STEP, c)
       lag -= STEP
       peak = Math.max(peak, race.you.v)
+      if (race.hitStop > 0 && race.phase === 'run') {
+        lag = 0
+        break
+      }
     }
     audio.update(race, assisted ? !race.you.braking : c.gas)
     ui()

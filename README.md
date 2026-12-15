@@ -47,6 +47,7 @@ npm run dev
 
 ```bash
 mkdir -p work/coast/models
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python scripts/build_rider.py -- --coast
 cp scripts/pack-coast.mjs work/coast/models/
 npm install --prefix work/coast/models @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 @gltf-transform/functions@4.5.1 meshoptimizer@1.3.0 sharp@0.35.6
 node work/coast/models/pack-coast.mjs

@@ -277,9 +277,21 @@ test('a sliding bike alone cannot trigger the finish', () => {
 test('one swing cannot hit two riders on the same side', () => {
   const r = start()
   Object.assign(r.pack[0], { x: -0.55, s: 0.17 })
-  Object.assign(r.pack[1], { x: -0.62, s: -0.44, cool: 1 })
+  Object.assign(r.pack[1], { x: -1.63, s: -0.44, cool: 1 })
   tick(r, 28, { gas: true, attack: true })
   assert.equal(r.hits, 1)
   assert.equal(r.pack[0].balance, 48)
   assert.equal(r.pack[1].balance, 100)
+})
+
+test('a collision that pushes the rider away during wind-up prevents a phantom hit', () => {
+  const r = start()
+  Object.assign(r.pack[0], { x: -0.55, s: 0.17 })
+  Object.assign(r.pack[1], { x: -0.62, s: -0.44, cool: 1 })
+  tick(r, 45, { gas: true, attack: true })
+  assert.ok(r.impacts > 0)
+  assert.equal(r.hits, 0)
+  assert.equal(r.hitStop, 0)
+  assert.equal(r.pack[0].balance, 100)
+  r.dispose()
 })

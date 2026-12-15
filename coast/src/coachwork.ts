@@ -168,7 +168,9 @@ export function chassis(body: T.Object3D, tint: T.Color, brake: T.Material) {
   const spring: Point[] = []
   for (let i = 0; i <= 90; i++)
     spring.push([0.047 * cos(i * 0.48), 0.491 + i * 0.003, 0.38 + 0.047 * sin(i * 0.48) + i * 0.0014])
-  accents.push(new T.TubeGeometry(new T.CatmullRomCurve3(spring.map((p) => new V(...p))), 124, 0.009, 6))
+  accents.push(
+    new T.TubeGeometry(new T.CatmullRomCurve3(spring.map((p) => new V(...p))), 124, 0.009, 6),
+  )
   alloy.push(strut([0, 0.45, 0.359], [0, 0.791, 0.524], 0.031))
   for (const s of [-1, 1]) {
     pins.push(
@@ -262,128 +264,503 @@ export function chassis(body: T.Object3D, tint: T.Color, brake: T.Material) {
   return bars
 }
 
-// Rigid inserts attach directly to the deforming skeleton. They stay with
-// the correct limb when a crash transfers the rig to the world-space doll.
-export function leathers(rider: T.Object3D, tint: T.Color, number: string) {
-  const joint = (name: string) => rider.getObjectByName(name)!
-  const paint = lacquer(tint)
-  const head = joint('head'),
-    spine = joint('spine')
-  const fabric = painted(512, 768, (g) => {
-    g.fillStyle = '#0e1421'
-    g.fillRect(0, 0, 512, 768)
-    for (let j = 0; j < 768; j += 9)
-      for (let i = 0; i < 512; i += 9) {
-        g.fillStyle = '#ffffff34'
-        g.fillRect(i + (j % 2) * 4, j, 3, 3)
-        g.fillStyle = '#070912'
-        g.fillRect(i + (j % 2) * 4, j - 1, 3, 3)
-      }
-    g.fillStyle = '#' + tint.getHexString()
-    g.beginPath()
-    g.moveTo(0, 0)
-    g.lineTo(512, 0)
-    g.lineTo(512, 98)
-    g.lineTo(0, 180)
-    g.fill()
-    g.save()
-    g.translate(256, 335)
-    g.rotate(-0.075)
-    g.textAlign = 'center'
-    g.font = 'italic 800 424px "Barlow Condensed", sans-serif'
-    g.lineWidth = 15
-    g.strokeStyle = '#03040a'
-    g.strokeText(number, 0, 130, 440)
-    g.fillStyle = '#fff6d9'
-    g.fillText(number, 0, 130, 440)
-    g.fillRect(-190, 160, 380, 8)
-    g.font = 'italic 800 87px "Barlow Condensed", sans-serif'
-    g.fillText('REDLINE', 0, 250, 360)
-    g.restore()
-    g.fillStyle = '#' + tint.getHexString()
-    g.fillRect(55, 631, 402, 14)
-    g.strokeStyle = '#d7c8a6'
-    g.lineWidth = 4
-    g.setLineDash([9, 6])
-    g.strokeRect(13, 12, 486, 744)
-  })
-  // Curve the dorsal panel over a moulded back protector.
-  const panel = new T.PlaneGeometry(0.246, 0.335, 32, 22)
-  const verts = panel.getAttribute('position')
-  for (let i = 0; i < verts.count; i++) {
-    const x = verts.getX(i),
-      v = verts.getY(i) / 0.335 + 0.5
-    verts.setXYZ(
-      i,
-      x * (0.78 + 0.22 * v),
-      0.067 + 0.335 * v,
-      0.131 + 0.039 * sin(PI * v) - 0.041 * (x / 0.123) ** 2,
+// Cross sections are fitted in bone space. U runs around the body, with
+// the seam inside the chest. V follows garment length in the rest pose.
+type Section = [number, number, number, number?]
+function garment(profile: Section[], fold: number) {
+  const N = 64,
+    H = (profile.length - 1) * 5
+  const pos: number[] = [],
+    uv: number[] = [],
+    indices: number[] = []
+  const spline = new T.CatmullRomCurve3(
+    profile.map(([y, w, d]) => new V(w, y, d)),
+    false,
+    'catmullrom',
+    0.38,
+  )
+  for (let j = 0; j <= H; j++) {
+    const f = j / H,
+      section = spline.getPoint(f)
+    const n = Math.min(profile.length - 2, Math.floor(f * (profile.length - 1)))
+    const off = T.MathUtils.lerp(
+      profile[n][3] ?? 0,
+      profile[n + 1][3] ?? 0,
+      f * (profile.length - 1) - n,
     )
+    for (let i = 0; i <= N; i++) {
+      const u = i / N,
+        a = (u - 0.5) * 2 * PI
+      const crease =
+        fold *
+        sin(f * PI) *
+        (sin(52 * f + sin(3 * a) * 1.34) + 0.45 * sin(81 * f + 5 * a)) *
+        (0.26 + 0.74 * sin(a) ** 2)
+      const power = (x: number) => Math.sign(x) * Math.abs(x) ** 0.86
+      pos.push(
+        power(sin(a)) * (section.x + crease),
+        section.y,
+        off + power(cos(a)) * (section.z + crease),
+      )
+      uv.push(u, f)
+      const k = j * (N + 1) + i
+      if (i && j) indices.push(k - N - 2, k - N - 1, k, k - N - 2, k, k - 1)
+    }
   }
-  panel.computeVertexNormals()
-  batch(spine, carbon, shell(0, 0.256, 0.076, 0.132, 0.197, 0.085))
-  batch(spine, new T.MeshStandardMaterial({ map: fabric, roughness: 0.48, metalness: 0.12 }), panel)
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  return g
+}
+
+const grain = painted(512, 512, (g) => {
+  const pixels = g.createImageData(512, 512)
+  let seed = 421
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    seed = Math.imul(seed, 16807) >>> 0
+    const l = 76 + (seed % 112)
+    pixels.data.set([l, l, l, 255], i)
+  }
+  g.putImageData(pixels, 0, 0)
+  for (let y = 3; y < 512; y += 9)
+    for (let x = 3; x < 512; x += 9) {
+      g.fillStyle = '#3a3a3a'
+      g.fillRect(x + (y % 2) * 4, y, 2, 2)
+    }
+})
+grain.colorSpace = T.NoColorSpace
+grain.wrapS = grain.wrapT = T.RepeatWrapping
+grain.repeat.set(4, 2)
+
+function livery(tint: T.Color, number: string, index: number, sleeve = false) {
+  const color = '#' + tint.getHexString(),
+    ink = '#101520',
+    cream = '#fff2d6'
+  const map = painted(sleeve ? 512 : 2048, sleeve ? 512 : 1024, (g) => {
+    g.scale(g.canvas.width / 1200, g.canvas.height / 600)
+    const poly = (fill: string, ...points: number[]) => {
+      g.fillStyle = fill
+      g.beginPath()
+      g.moveTo(points[0], points[1])
+      for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
+      g.closePath()
+      g.fill()
+    }
+    const seam = (...points: number[]) => {
+      g.save()
+      g.beginPath()
+      g.moveTo(points[0], points[1])
+      for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
+      for (const [width, shade] of [
+        [7, '#090a10bb'],
+        [2, '#ffeacba0'],
+      ] as const) {
+        if (width === 2) g.setLineDash([4, 4])
+        g.strokeStyle = shade
+        g.lineWidth = width
+        g.stroke()
+      }
+      g.restore()
+    }
+    g.fillStyle = ink
+    g.fillRect(0, 0, 1200, 600)
+    if (sleeve) {
+      g.fillStyle = color
+      g.fillRect(0, 0, 1200, 218)
+      for (let i = 0; i < 2; i++) {
+        const x = i * 600
+        poly(cream, x, 194, x + 600, 194, x + 496, 354, x + 160, 305)
+        poly(color, x + 150, 284, x + 515, 323, x + 453, 390, x + 225, 347)
+        seam(x, 199, x + 170, 306, x + 498, 359, x + 600, 196)
+        for (let j = 0; j < 6; j++) {
+          g.fillStyle = '#333641'
+          g.fillRect(x + 72, 435 + j * 18, 456, 9)
+        }
+      }
+    } else {
+      const main = [color, ink, color, cream][index]
+      g.fillStyle = main
+      g.fillRect(0, 0, 1200, 520)
+      for (const side of [-1, 1]) {
+        g.save()
+        g.translate(600, 0)
+        g.scale(side, 1)
+        poly(ink, 0, 546, 83, 474, 167, 361, 223, 208, 349, 169, 428, 565, 0, 563)
+        poly(index === 1 ? color : cream, 0, 210, 203, 104, 320, 143, 241, 182, 59, 303, 0, 307)
+        poly(index === 3 ? ink : color, 42, 242, 241, 131, 308, 142, 199, 190, 97, 282)
+        poly(ink, 0, 151, 102, 172, 134, 342, 65, 465, 0, 479)
+        seam(0, 136, 90, 155, 183, 85, 291, 94)
+        seam(70, 465, 142, 386, 174, 308, 234, 251)
+        for (let j = 0; j < 6; j++) {
+          const y = 493 + j * 12
+          poly('#353640', 8, y - 9, 150, y - 25, 203, y - 37, 203, y - 32, 150, y - 19, 8, y - 4)
+        }
+        if (index === 1) poly(color, 82, 373, 193, 164, 159, 292, 222, 239, 124, 422, 150, 317)
+        if (index === 2)
+          for (let j = 0; j < 3; j++)
+            poly(
+              ink,
+              134 + j * 31,
+              199 - j * 16,
+              154 + j * 31,
+              190 - j * 16,
+              137 + j * 31,
+              252 - j * 16,
+              117 + j * 31,
+              262 - j * 16,
+            )
+        if (index === 3)
+          for (let i = 0; i < 7; i++)
+            for (let j = 0; j < 3; j++)
+              if ((i + j) % 2 === 0) {
+                g.fillStyle = ink
+                g.fillRect(104 + i * 18, 109 + j * 18 - i * 6, 19, 19)
+              }
+        g.restore()
+      }
+      g.textAlign = 'center'
+      g.fillStyle = ink
+      g.fillRect(523, 46, 154, 60)
+      g.font = 'italic 800 38px "Barlow Condensed",sans-serif'
+      g.fillStyle = cream
+      g.fillText(['REDLINE', 'STRADA', 'CORSA', 'ALPINA'][index], 600, 89, 138)
+      g.save()
+      g.translate(600, 333)
+      g.transform(1, -0.09, -0.04, 1, 0, 0)
+      g.font = 'italic 800 278px "Barlow Condensed",sans-serif'
+      g.lineWidth = 16
+      g.strokeStyle = ink
+      g.strokeText(number, 0, 65, 197)
+      g.fillStyle = cream
+      g.fillText(number, 0, 65, 197)
+      g.fillStyle = color
+      g.fillRect(-67, 86, 144, 6)
+      g.restore()
+      seam(0, 555, 1200, 555)
+      g.fillStyle = cream
+      g.font = 'italic 800 23px "Barlow Condensed",sans-serif'
+      g.fillText('C O S T A    R O S S A', 600, 542, 176)
+    }
+    const shade = g.createLinearGradient(0, 0, 0, 600)
+    shade.addColorStop(0, '#08090c80')
+    shade.addColorStop(0.24, '#ffffff05')
+    shade.addColorStop(0.72, '#10121c0a')
+    shade.addColorStop(1, '#070a1088')
+    g.fillStyle = shade
+    g.fillRect(0, 0, 1200, 600)
+  })
+  return new T.MeshStandardMaterial({
+    map,
+    bumpMap: grain,
+    bumpScale: 0.00072,
+    roughnessMap: grain,
+    roughness: 0.98,
+    metalness: 0.07,
+    side: T.DoubleSide,
+  })
+}
+
+export function leathers(rider: T.Object3D, tint: T.Color, number: string, index: number) {
+  const joint = (name: string) => rider.getObjectByName(name)!
+  const spine = joint('spine'),
+    head = joint('head')
+  const paint = lacquer(tint)
+  const width = [1.04, 0.94, 1.13, 0.99][index]
+  const jacket = garment(
+    [
+      [-0.043, 0.153, 0.107],
+      [0.006, 0.178, 0.137],
+      [0.036, 0.178, 0.136],
+      [0.062, 0.167, 0.131],
+      [0.094, 0.173, 0.134],
+      [0.141, 0.171, 0.134],
+      [0.226, 0.188, 0.144],
+      [0.302, 0.209, 0.15],
+      [0.37, 0.228, 0.148],
+      [0.409, 0.227, 0.136],
+      [0.439, 0.199, 0.122],
+      [0.46, 0.151, 0.111],
+      [0.478, 0.102, 0.088],
+    ],
+    0.0039,
+  )
+  jacket.scale(width, 1, 1)
+  batch(spine, livery(tint, number, index), jacket)
   batch(
     spine,
     foam,
-    new T.TorusGeometry(0.102, 0.018, 10, 40).rotateX(PI / 2).translate(0, 0.438, -0.011),
+    garment(
+      [
+        [0.447, 0.114, 0.102],
+        [0.472, 0.117, 0.109],
+        [0.496, 0.108, 0.103],
+        [0.502, 0.098, 0.09],
+      ],
+      0.001,
+    ),
+    garment(
+      [
+        [-0.027, 0.176, 0.135],
+        [0.002, 0.183, 0.142],
+        [0.023, 0.184, 0.141],
+        [0.028, 0.178, 0.139],
+      ],
+      0,
+    ).scale(width, 1, 1),
   )
   batch(
-    head,
-    carbon,
-    fairing(
-      [0.081, 0.096, 0.202, 0.251],
-      [0.119, 0.09, 0.204, 0.241],
-      [0.161, 0.075, 0.213, 0.229],
-      [0.164, 0.001, 0.22, 0.221],
+    spine,
+    paint,
+    garment(
+      [
+        [0.472, 0.119, 0.11],
+        [0.482, 0.119, 0.109],
+      ],
+      0,
     ),
+    garment(
+      [
+        [0.001, 0.185, 0.144],
+        [0.009, 0.185, 0.144],
+      ],
+      0,
+    ).scale(width, 1, 1),
   )
-  batch(head, ivory, bead(0.004, [-0.072, 0.219, 0.16], [0, 0.219, 0.165], [0.072, 0.219, 0.16]))
+  const sleeve = livery(tint, number, index, true)
+  const leather = new T.MeshStandardMaterial({
+    color: 0x202430,
+    roughness: 0.62,
+    bumpMap: grain,
+    bumpScale: 0.0006,
+  })
+  const pants = new T.MeshStandardMaterial({
+    color: [0x242331, 0x112b39, 0x29272b, 0x363a41][index],
+    roughness: 0.56,
+    bumpMap: grain,
+    bumpScale: 0.0007,
+  })
+  const rim: T.BufferGeometry[] = [],
+    vent: T.BufferGeometry[] = []
   for (const k of [-1, 1]) {
     const side = k < 0 ? 'L' : 'R'
     const upper = joint('upper_arm_' + side),
-      shin = joint('shin_' + side),
+      fore = joint('forearm_' + side),
       wrist = joint('wrist_' + side)
-    batch(head, steel, strut([k * 0.129, 0.164, -0.022], [k * 0.139, 0.164, -0.022], 0.023))
-    batch(
-      head,
-      satin,
-      strut([k * 0.139, 0.164, -0.022], [k * 0.14, 0.164, -0.022], 0.013),
-      bead(0.007, [k * 0.04, 0.259, -0.087], [k * 0.058, 0.29, -0.021], [k * 0.056, 0.285, 0.042]),
-      bead(0.007, [k * 0.075, 0.138, 0.114], [k * 0.06, 0.131, 0.125], [k * 0.029, 0.129, 0.14]),
-    )
-    batch(
-      head,
-      paint,
-      bead(0.005, [k * 0.115, 0.108, 0.054], [k * 0.073, 0.089, 0.105], [k * 0.017, 0.082, 0.124]),
-    )
-    batch(upper, paint, shell(k * 0.026, 0.027, 0, 0.083, 0.092, 0.105))
-    batch(upper, carbon, shell(k * 0.053, 0.034, 0, 0.063, 0.077, 0.092))
+    const thigh = joint('thigh_' + side),
+      shin = joint('shin_' + side)
+    // Long contoured deltoid panels flow from the collar into the biceps.
     batch(
       upper,
-      ivory,
-      bead(0.007, [k * 0.048, 0.08, -0.072], [k * 0.104, 0.072, -0.012], [k * 0.083, 0.08, 0.049]),
+      sleeve,
+      garment(
+        [
+          [-0.08, 0.015, 0.021],
+          [-0.064, 0.059, 0.071],
+          [-0.032, 0.081, 0.092],
+          [0.021, 0.091, 0.101],
+          [0.069, 0.088, 0.097],
+          [0.116, 0.082, 0.088],
+          [0.168, 0.079, 0.089],
+          [0.196, 0.076, 0.082],
+          [0.23, 0.069, 0.074],
+          [0.269, 0.062, 0.066],
+          [0.304, 0.059, 0.064],
+          [0.333, 0.048, 0.051],
+          [0.355, 0.014, 0.019],
+        ],
+        0.0031,
+      ).scale(width, 1, width),
     )
-    batch(wrist, carbon, shell(0, 0.247, 0, 0.062, 0.083, 0.058))
-    batch(wrist, paint, strut([0, 0.184, 0], [0, 0.205, 0], 0.058, 0.061))
+    const plate = garment(
+      [
+        [-0.047, 0.012, 0.025],
+        [-0.022, 0.021, 0.069],
+        [0.028, 0.026, 0.08],
+        [0.07, 0.024, 0.074],
+        [0.116, 0.013, 0.053],
+        [0.139, 0.006, 0.014],
+      ],
+      0.0006,
+    )
+    plate.rotateZ(k * 0.052).translate(k * 0.071 * width, 0, -0.005)
+    batch(upper, carbon, plate)
+    const trim: T.BufferGeometry[] = []
+    for (let j = 0; j < 3; j++)
+      trim.push(
+        bead(
+          0.0036,
+          [k * 0.086 * width, 0.004 + j * 0.021, -0.052],
+          [k * 0.097 * width, 0.019 + j * 0.021, -0.016],
+          [k * 0.093 * width, 0.009 + j * 0.021, 0.036],
+        ),
+      )
+    batch(upper, index === 3 ? satin : ivory, ...trim)
+    batch(
+      fore,
+      leather,
+      garment(
+        [
+          [-0.046, 0.022, 0.023],
+          [-0.021, 0.059, 0.061],
+          [0.021, 0.072, 0.069],
+          [0.068, 0.076, 0.07],
+          [0.105, 0.072, 0.066],
+          [0.152, 0.064, 0.057],
+          [0.204, 0.053, 0.053],
+          [0.221, 0.047, 0.049],
+        ],
+        0.0027,
+      ),
+    )
+    batch(
+      fore,
+      paint,
+      garment(
+        [
+          [0.116, 0.071, 0.067],
+          [0.126, 0.07, 0.067],
+          [0.136, 0.069, 0.065],
+        ],
+        0,
+      ),
+    )
+    batch(
+      wrist,
+      carbon,
+      garment(
+        [
+          [0.156, 0.067, 0.061],
+          [0.172, 0.067, 0.064],
+          [0.211, 0.061, 0.058],
+          [0.234, 0.058, 0.054],
+        ],
+        0.001,
+      ),
+    )
+    const glove: T.BufferGeometry[] = [shell(0, 0.279, 0, 0.06, 0.071, 0.054)]
+    const knuckles: T.BufferGeometry[] = []
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 0.026
+      glove.push(shell(x, 0.323, 0.003, 0.016, 0.033, 0.032))
+      knuckles.push(shell(x, 0.327, -0.019, 0.014, 0.018, 0.016))
+    }
+    glove.push(shell(-k * 0.046, 0.296, 0.024, 0.023, 0.044, 0.024))
+    batch(wrist, foam, ...glove)
+    batch(
+      wrist,
+      paint,
+      garment(
+        [
+          [0.181, 0.069, 0.066],
+          [0.199, 0.067, 0.063],
+        ],
+        0,
+      ),
+      ...knuckles,
+    )
+    batch(
+      thigh,
+      pants,
+      garment(
+        [
+          [0.042, 0.085, 0.088],
+          [0.105, 0.113, 0.116],
+          [0.21, 0.108, 0.108],
+          [0.286, 0.095, 0.099],
+          [0.33, 0.086, 0.093],
+          [0.37, 0.079, 0.08],
+          [0.425, 0.074, 0.075],
+          [0.456, 0.058, 0.062],
+        ],
+        0.003,
+      ),
+    )
+    batch(
+      thigh,
+      paint,
+      bead(
+        0.012,
+        [k * 0.103, 0.097, -0.045],
+        [k * 0.111, 0.225, -0.014],
+        [k * 0.091, 0.31, -0.012],
+        [k * 0.081, 0.374, -0.008],
+      ),
+    )
     batch(
       shin,
-      satin,
-      shell(k * 0.05, 0.018, 0.019, 0.061, 0.086, 0.079),
-      strut([0, 0.246, 0], [0, 0.424, 0], 0.079, 0.064),
+      carbon,
+      shell(k * 0.06, 0.016, 0.021, 0.049, 0.085, 0.079),
+      shell(0, 0.416, -0.044, 0.07, 0.061, 0.052),
     )
     batch(
       shin,
       paint,
-      shell(k * 0.087, 0.024, 0.024, 0.029, 0.062, 0.054),
-      strut([0, 0.213, 0], [0, 0.249, 0], 0.084, 0.08),
+      shell(k * 0.092, 0.022, 0.022, 0.023, 0.06, 0.047),
+      garment(
+        [
+          [0.218, 0.084, 0.087],
+          [0.247, 0.085, 0.084],
+        ],
+        0,
+      ),
+    )
+    batch(
+      shin,
+      leather,
+      garment(
+        [
+          [0.111, 0.081, 0.085],
+          [0.155, 0.087, 0.092],
+          [0.206, 0.086, 0.088],
+          [0.25, 0.078, 0.084],
+          [0.307, 0.073, 0.071],
+          [0.37, 0.069, 0.065],
+          [0.42, 0.063, 0.069],
+        ],
+        0.002,
+      ),
     )
     batch(
       shin,
       ivory,
-      strut([0, 0.249, 0], [0, 0.262, 0], 0.081, 0.08),
-      strut([k * 0.06, 0.409, 0], [k * 0.072, 0.409, 0], 0.032),
+      garment(
+        [
+          [0.248, 0.085, 0.085],
+          [0.26, 0.084, 0.084],
+        ],
+        0,
+      ),
+      strut([k * 0.066, 0.401, 0], [k * 0.075, 0.401, 0], 0.026),
     )
-    batch(shin, carbon, shell(0, 0.43, -0.027, 0.074, 0.067, 0.065))
+    rim.push(strut([k * 0.126, 0.165, -0.025], [k * 0.14, 0.165, -0.025], 0.022))
+    vent.push(
+      strut([k * 0.137, 0.165, -0.025], [k * 0.143, 0.165, -0.025], 0.014),
+      bead(0.007, [k * 0.072, 0.249, -0.07], [k * 0.076, 0.274, 0.001], [k * 0.063, 0.27, 0.068]),
+    )
+    for (let j = 0; j < 3; j++)
+      vent.push(
+        bead(
+          0.0036,
+          [k * 0.093, 0.144 + j * 0.013, 0.089],
+          [k * 0.072, 0.142 + j * 0.013, 0.12],
+          [k * 0.046, 0.136 + j * 0.013, 0.135],
+        ),
+      )
   }
+  batch(head, steel, ...rim)
+  batch(
+    head,
+    carbon,
+    ...vent,
+    fairing(
+      [0.084, 0.099, 0.218, 0.256],
+      [0.122, 0.098, 0.213, 0.251],
+      [0.15, 0.087, 0.217, 0.235],
+      [0.161, 0.06, 0.224, 0.229],
+      [0.162, 0.001, 0.226, 0.227],
+    ),
+  )
+  batch(head, ivory, bead(0.003, [-0.081, 0.229, 0.154], [0, 0.227, 0.162], [0.081, 0.229, 0.154]))
 }

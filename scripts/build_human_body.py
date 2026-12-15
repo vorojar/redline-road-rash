@@ -15,7 +15,7 @@ for line in (source_dir/'base.obj').read_text().splitlines():
  elif fields[0]=='g':group=fields[1]
  elif fields[0]=='f' and group=='body':source_faces.append(tuple(int(x.split('/')[0])-1 for x in fields[1:]))
 # Adult body proportions, with a restrained athletic build beneath protective leathers.
-for name,amount in [('caucasian-male-young.target',1.0),('universal-male-young-maxmuscle-averageweight.target',.35)]:
+for name,amount in [('caucasian-male-young.target',1.0),('universal-male-young-maxmuscle-averageweight.target',.94)]:
  for line in (source_dir/name).read_text().splitlines():
   fields=line.split()
   if len(fields)==4 and not line.startswith('#'):raw[int(fields[0])]+=Vector(tuple(map(float,fields[1:])))*amount
@@ -140,6 +140,26 @@ for vertex in mesh.vertices:
  waist=smooth_range(1.07,1.15,p.z)*(1-smooth_range(1.30,1.44,p.z))*torso
  p.x+=math.copysign(.025*waist*smooth_range(.045,.10,abs(p.x)),p.x)
  p.y+=math.copysign(.012*waist,p.y)
+# Retain the original joint centres. Build the thicker, armoured silhouette
+# radially around each anatomical centreline so sleeves bend with the elbow.
+for v in mesh.vertices:
+ p=v.co
+ w=weights[used[v.index]]
+ key=max(w,key=w.get)
+ if key in ('spine','hips'):
+  taper=smooth_range(.94,1.08,p.z)*(1-smooth_range(1.455,1.55,p.z))
+  p.x*=1+.105*taper
+  p.y*=1+.13*taper
+ elif key.startswith(('thigh','shin','upper_arm','forearm','wrist')):
+  a,b=map(Vector,bones[key])
+  axis=b-a
+  t=max(0,min(1,(p-a).dot(axis)/axis.length_squared))
+  if key.startswith('shin') and t>.6:continue
+  volume=.085 if key.startswith(('thigh','shin')) else .17
+  if key.startswith('upper_arm'):volume+=.065*math.sin(t*math.pi)
+  radial=p-(a+axis*t)
+  radial-=axis*radial.dot(axis)/axis.length_squared
+  p+=radial*volume
 mesh.update()
 seat_panel=mat('Seat reinforcement',(.012,.014,.018),0,.86)
 for material in [leather,limb,black,seat_panel]:mesh.materials.append(material)
@@ -198,8 +218,8 @@ for vertex in mesh.vertices:
  # Fabric gathers above the waistband and diagonally beneath the shoulder blades.
  waist=smooth_range(1.10,1.15,p.z)*(1-smooth_range(1.25,1.31,p.z))
  side=smooth_range(.065,.13,abs(p.x))
- fold+=.002*waist*math.sin(p.z*155+abs(p.x)*34+p.y*17)
- fold+=.0025*side*math.exp(-((p.z-1.36)/.09)**2)*math.sin(p.z*120-abs(p.x)*47)
+ fold+=.004*waist*math.sin(p.z*155+abs(p.x)*34+p.y*17)
+ fold+=.0038*side*math.exp(-((p.z-1.36)/.09)**2)*math.sin(p.z*120-abs(p.x)*47)
  # Elbows have localized folds; the glove and seat remain untouched.
  for suffix in ['L','R']:
   x=bones['forearm_'+suffix][0][0]

@@ -1,8 +1,10 @@
+import { strikeContact } from './contact.ts'
+import type { Vector3 } from 'three'
 import { assistedRide } from './assist.ts'
 import { stance, animate, pose } from './motion.ts'
 import { Circuit, type Hit, type Car } from './physics.ts'
 import { ride } from './drive.ts'
-import { at, wrap } from './road.ts'
+import { at, wrap, locate, elevation } from './road.ts'
 import { curvature, heading, turns, bendLimit } from './track.ts'
 import { Tumble, RECOVERY, STEP } from './tumble.ts'
 import { LENGTH } from './layout.ts'
@@ -26,6 +28,7 @@ export type Cue =
   | 'go'
   | 'swish'
   | 'impact'
+  | 'kick'
   | 'crash'
   | 'finish'
   | 'pass'
@@ -61,6 +64,9 @@ const bike = (s: number, x: number) => ({
   hit: 0,
   shove: 0,
   swing: 0,
+  landed: false,
+  aim: null as Vector3 | null,
+  zone: 'upper' as 'upper' | 'lower' | 'head',
   kick: false,
   side: 1,
   cool: 0,
@@ -121,6 +127,9 @@ export class Sprint {
   boosting = false
   shake = 0
   flash = 0
+  hitStop = 0
+  impactAt = -1
+  impactSide = 0
   hits = 0
   impacts = 0
   falls = 0
@@ -156,7 +165,7 @@ export class Sprint {
   }
   get threat() {
     if (!inPlay(this.you)) return
-    return this.pack.find((b) => b.swing > contact && between(b, this.you, 2.5, 2.35))
+    return this.pack.find((b) => !b.landed && b.swing > contact && between(b, this.you, 2.5, 2.35))
   }
   get bend() {
     const p = this.you
@@ -352,7 +361,7 @@ export class Sprint {
     if (!p.fall && Math.abs(b.s - p.s) < 3.4 && b.hit <= 0 && b.cool <= 0.65) {
       const side = b.x > p.x ? 1 : -1
       const moveIn = i === 0 || this.time > 2
-      if (moveIn) lane = p.x + side * 1.22
+      if (moveIn) lane = p.x + side * (this.assisted ? 1.04 : 1.22)
     }
     for (const car of this.cars) {
       if (
@@ -390,18 +399,22 @@ export class Sprint {
       dt,
     )
   }
-  private fight(b: Bike, target: Bike, dt: number) {
-    if (b.swing <= contact || b.swing - dt > contact || !inPlay(target) || !inPlay(b)) return
+  private fight(b: Bike, target: Bike) {
+    if (b.swing < (b === this.you ? 0.18 : contact) || b.landed || !inPlay(target) || !inPlay(b)) return
     const dir = Math.sign(target.x - b.x)
+    if (dir !== b.side || !between(b, target, 1.78, 1.78)) return
+    const hit = strikeContact(b, target, this.clock)
+    if (!hit) return
+    b.landed = true
     const playerStrike = this.assisted && b === this.you
-    if (
-      dir !== b.side ||
-      !(playerStrike ? between(b, target, 2.62, 2.22) : between(b, target, 1.78, 1.78))
-    )
-      return
-    const perfect = target.guard > 0 && target.guard < 0.24
-    const blocked = target.guard > 0
-    this.sparks((target.s + b.s) * 0.5, (target.x + b.x) * 0.5, 1.27, dir)
+    const blocked = target.guard > 0 && target.guardSide === -dir
+    const perfect = blocked && target.guard < 0.24
+    const { s, x } = locate(hit.point, target.s)
+    this.sparks(s, x, hit.point.y - elevation(s), dir)
+    this.hitStop = blocked ? 0.024 : b.kick ? 0.073 : 0.048
+    this.impactAt = this.clock
+    this.impactSide = dir * (blocked ? 0.36 : b.kick ? 1 : 0.73)
+    target.zone = hit.zone
     if (blocked) {
       this.events.push(perfect ? 'parry' : 'block')
       if (target === this.you) {
@@ -431,7 +444,7 @@ export class Sprint {
     )
     target.v *= counter ? 0.53 : playerStrike && !b.kick ? 0.97 : 0.89
     this.shake = 0.46
-    this.events.push('impact')
+    this.events.push(b.kick ? 'kick' : 'impact')
     if (b === this.you) {
       this.hits++
       this.fuel = Math.min(1, this.fuel + 0.11)
@@ -577,6 +590,8 @@ export class Sprint {
       const target = this.nearest
       this.swingTarget = target
       p.side = target ? Math.sign(target.x - p.x) : Math.sign(c.steer) || -1
+      p.landed = false
+      p.aim = null
       p.swing = attackTime
       p.cool = 0.55
       this.events.push('swish')
@@ -596,16 +611,18 @@ export class Sprint {
           b.hit <= 0 &&
           !b.guard
         ) {
+          b.aim = null
+          b.landed = false
           b.swing = attackTime + windup
           b.side = -side
           b.cool = 2.35 + i * 0.42
         }
-        if (b === this.swingTarget) this.fight(p, b, dt)
-        this.fight(b, p, dt)
+        if (b === this.swingTarget) this.fight(p, b)
+        this.fight(b, p)
         if (p.fall) break
       }
     for (const b of riders) {
-      b.swing = approach(b.swing, dt)
+      if (!b.landed || this.clock !== this.impactAt) b.swing = approach(b.swing, dt)
       if (!b.fall) animate(b, dt)
     }
     if (p.s >= LENGTH && old < LENGTH && !p.fall && Math.abs(p.x) < 5.7) {

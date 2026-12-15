@@ -71,10 +71,26 @@ export class Sound {
       })
       return
     }
+    if (key === 'impact' || key === 'kick' || key === 'parry') {
+      const transient = a.createOscillator(),
+        volume = a.createGain(),
+        t = a.currentTime
+      const kick = key === 'kick',
+        duration = kick ? 0.154 : 0.092
+      transient.frequency.setValueAtTime(key === 'parry' ? 680 : kick ? 146 : 236, t)
+      transient.frequency.exponentialRampToValueAtTime(kick ? 42 : 72, t + duration)
+      volume.gain.setValueAtTime(0.001, t)
+      volume.gain.exponentialRampToValueAtTime(kick ? 0.56 : 0.38, t + 0.004)
+      volume.gain.exponentialRampToValueAtTime(0.001, t + duration)
+      transient.connect(volume).connect(this.bus)
+      transient.start(t)
+      transient.stop(t + duration)
+    }
     const clip = this.clips.get(
       (
         {
           impact: 'hit_1',
+          kick: 'hit_1',
           swish: 'swing',
           boost: 'shift',
           pass: 'wind',
@@ -89,7 +105,17 @@ export class Sound {
     const sample = a.createBufferSource()
     sample.buffer = clip
     sample.playbackRate.value =
-      key === 'pass' ? 2.7 : key === 'block' ? 0.68 : key === 'parry' ? 1.53 : key === 'fall' ? 0.74 : 1
+      key === 'kick'
+        ? 0.79
+        : key === 'pass'
+          ? 2.7
+          : key === 'block'
+            ? 0.68
+            : key === 'parry'
+              ? 1.53
+              : key === 'fall'
+                ? 0.74
+                : 1
     sample.connect(this.bus)
     sample.start()
   }

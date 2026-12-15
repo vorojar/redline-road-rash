@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mix, texture, vec3, positionGeometry, smoothstep } from 'three/tsl'
-import { floorHeight } from './physics'
+import { rideHeight } from './contact'
 import { at, grade, heading, elevation } from './road'
 import { clamp, type Bike, type Sprint } from './race'
 import { painted, decal, light, shadow, redLight, yellowLight } from './paint'
@@ -178,7 +178,7 @@ export async function garage(scene: T.Scene) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [person, motor, sedan] = await Promise.all(
     ['rider', 'ratchet', 'sedan'].map(
-      async (asset) => (await loader.loadAsync('./art/' + asset + '.glb?v=4')).scene,
+      async (asset) => (await loader.loadAsync('./art/' + asset + '.glb?v=5')).scene,
     ),
   )
   function group(parent: T.Object3D) {
@@ -198,7 +198,7 @@ export async function garage(scene: T.Scene) {
     body.add(bike, rider)
     const number = ['07', '19', '42', '86'][i]
     outfit(body, new T.Color(color))
-    leathers(rider, new T.Color(color), number)
+    leathers(rider, new T.Color(color), number, i)
     const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
     const lamps = custom(body, wheels, new T.Color(color), number)
     const beam = decal(root, yellowLight, 3.25, 6.95, 0.17, true)
@@ -234,9 +234,8 @@ export async function garage(scene: T.Scene) {
       root.rotation.set(Math.atan(grade(s)), -heading(s), 0, 'YXZ')
       const roll = fall ? fall.rock : b.tilt
       body.rotation.set(-b.pitch, -b.yaw, roll, 'YXZ')
-      const bounce = 0.003 * Math.sin(s * 3.8) - b.compression * 0.52
-      const curb = floorHeight(s, b.x) - elevation(s)
-      body.position.y = 0.105 * (1 - Math.cos(roll)) + bounce + curb
+      const { curb, bounce, height } = rideHeight(b, s, roll)
+      body.position.y = height
       if (fall) {
         root.rotation.set(0, 0, 0)
         root.position.set(fall.position.x, elevation(s), fall.position.z)

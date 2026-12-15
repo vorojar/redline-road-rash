@@ -111,7 +111,7 @@ def fitted_protector(name,center,radius,material,depth):
 fitted_protector('Padded collar',(0,0,1.565),(.105,.12,.065),black,.013)
 fitted_protector('Tailored back hump',(0,-.075,1.415),(.105,.12,.10),leather,.022)
 for side,sign in [('L',-1),('R',1)]:
- fitted_protector('Shoulder armor '+side,(sign*.24,0,1.44),(.085,.11,.072),armor,.009)
+ fitted_protector('Shoulder armor '+side,(sign*.24,0,1.44),(.11,.124,.099),armor,.012)
  fitted_protector('Elbow reinforcement '+side,(sign*.24,-.045,1.18),(.063,.065,.065),armor,.006)
  fitted_protector('Knee slider '+side,(sign*.14,.065,.575),(.073,.065,.062),armor,.012)
  fitted_protector('Gauntlet cuff '+side,(sign*.25,0,.97),(.075,.075,.052),black,.012)
@@ -124,6 +124,14 @@ for side in ['L','R']:
  boot.location.x=x;bind(boot,name)
  loft('Boot cuff '+side,[(.14,.074,.083,0),(.20,.071,.078,0),(.28,.065,.068,0),(.32,.055,.057,0)],black,name,Vector((x,0,0)))
  bind(cube('Boot sole '+side,(x,.06,.039),(.15,.30,.022),black,.012),name)
+ # Layered sole, heel cup and separate straps instead of a rectangular sole.
+ for i in range(3):
+  bind(cube('Lacing '+side,(x,.065,.162+.036*i),(.112,.034,.019),armor,.008),name)
+ bind(cube('Heel counter '+side,(x,-.061,.095),(.143,.067,.082),armor,.024),name)
+ for i in range(4):
+  bind(cube('Tread '+side,(x,-.058+i*.076,.027),(.136,.052,.014),seat,.005),name)
+# Padded inner neck and ribbed, leather-covered collar.
+loft('Inner collar',[(1.45,.126,.105,0),(1.51,.115,.092,0),(1.55,.101,.087,0)],black,'spine')
 # Keep each material batched, preserving the weighted animation groups.
 for material in [leather,limb,helm,trim,black,steel,dark,seat,glass,armor]:
  objects=[o for o in bpy.context.scene.objects if o.type=='MESH' and o.active_material==material and o!=body]
@@ -131,5 +139,10 @@ for material in [leather,limb,helm,trim,black,steel,dark,seat,glass,armor]:
  bpy.ops.object.select_all(action='DESELECT')
  for o in objects:o.select_set(True)
  bpy.context.view_layer.objects.active=objects[0];bpy.ops.object.join();objects[0].name='Rider '+material.name
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'assets/models/source/rider.blend'))
-bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT,'assets/models/rider.glb'),export_format='GLB',export_animations=False)
+if '--coast' in sys.argv:
+ output=os.path.join(ROOT,'work/coast/models')
+ os.makedirs(output,exist_ok=True)
+else:
+ output=os.path.join(ROOT,'assets/models')
+ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(output,'source/rider.blend'))
+bpy.ops.export_scene.gltf(filepath=os.path.join(output,'rider.glb'),export_format='GLB',export_animations=False)

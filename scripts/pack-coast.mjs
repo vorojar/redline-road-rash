@@ -8,8 +8,8 @@ const io = new NodeIO()
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder })
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready])
 const out = 'coast/public/art/'
-for (const f of ['rider', 'ratchet']) {
-  const doc = await io.read('assets/models/' + f + '.glb')
+for (const f of process.argv.includes('--rider') ? ['rider'] : ['rider', 'ratchet']) {
+  const doc = await io.read((f === 'rider' ? 'work/coast/models/' : 'assets/models/') + f + '.glb')
   const root = doc.getRoot()
   // Remove the stock rear bodywork and plate bracket. The new seat,
   // exhausts and tail are built by coachwork.ts in world metre units.
@@ -43,7 +43,10 @@ for (const f of ['rider', 'ratchet']) {
       .setMimeType(alpha ? 'image/png' : 'image/jpeg')
   }
   if (f == 'rider')
-    await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.76, error: 0.0006 }))
+    await doc.transform(
+      weld(),
+      simplify({ simplifier: MeshoptSimplifier, ratio: 0.91, error: 0.00032 }),
+    )
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
   await io.write(out + f + '.glb', doc)
 }
