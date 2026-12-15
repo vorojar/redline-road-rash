@@ -109,7 +109,7 @@ export function pose(b: Bike, time: number, winning: boolean) {
   function limb(k: number) {
     const start = shoulders.clone().add(new V(k * 0.206, -0.025, 0).applyAxisAngle(up, twist))
     const hand = new V(k * 0.308, 0, 0.122).applyAxisAngle(up, -b.fork).add(new V(0, 1.256, -0.43))
-    if (k === b.side) {
+    if (k === b.side && !b.kick) {
       hand.lerp(start.clone().add(new V(k * 0.185, 0.092, -0.17)), wind)
       hand.lerp(start.clone().add(new V(k * 0.582, 0.073, -0.06)), extension)
     }
@@ -127,6 +127,10 @@ export function pose(b: Bike, time: number, winning: boolean) {
       0.325 + 0.178 * a.back * cos(angle) + 0.077 * (1 - a.foot),
     )
     foot.lerp(ground, max(k < 0 ? a.foot : a.back, mount * 0.76))
+    if (k === b.side && b.kick) {
+      foot.lerp(thigh.clone().add(new V(k * 0.27, -0.22, -0.27)), wind)
+      foot.lerp(thigh.clone().add(new V(k * 0.831, 0.035, -0.11)), extension)
+    }
     // Boot clearance is measured vertically in world space while the chassis leans.
     foot.y = max(foot.y, (0.108 - foot.x * sin(b.tilt)) / max(0.45, cos(b.tilt)))
     foot.sub(thigh).clampLength(0.1, 0.848).add(thigh)

@@ -1,3 +1,4 @@
+import { assistedRide } from './assist.ts'
 import { stance, animate, pose } from './motion.ts'
 import { Circuit, type Hit, type Car } from './physics.ts'
 import { ride } from './drive.ts'
@@ -60,6 +61,7 @@ const bike = (s: number, x: number) => ({
   hit: 0,
   shove: 0,
   swing: 0,
+  kick: false,
   side: 1,
   cool: 0,
   guard: 0,
@@ -83,6 +85,13 @@ const contact = 0.276
 const windup = 0.46
 
 export class Sprint {
+  assisted: boolean
+  constructor(assisted = true) {
+    this.assisted = assisted
+  }
+  combo = 0
+  comboLife = 0
+  buffer = 0
   #field?: Circuit
   get field() {
     return (this.#field ??= new Circuit())
@@ -138,7 +147,7 @@ export class Sprint {
     if (!inPlay(p)) return
     for (const b of this.pack) {
       const d = Math.abs(b.x - p.x) + Math.abs(b.s - p.s)
-      if (inPlay(b) && between(p, b) && d < score) {
+      if (inPlay(b) && (this.assisted ? between(p, b, 2.55, 2.55) : between(p, b)) && d < score) {
         target = b
         score = d
       }
@@ -169,7 +178,7 @@ export class Sprint {
   }
   start() {
     this.dispose()
-    Object.assign(this, new Sprint())
+    Object.assign(this, new Sprint(this.assisted))
     this.phase = 'count'
     this.count = 2.25
     this.events.push('beep')
@@ -215,7 +224,16 @@ export class Sprint {
       this.noteLife = 0
     }
   }
-  impact({ b, kind: reason, side, hard, velocity }: Hit) {
+  impact({ b, kind: reason, side, hard, velocity, loss }: Hit) {
+    if (this.assisted && b === this.you && inPlay(b) && loss < (reason === '车手' ? 10 : 9.5)) {
+      if (b.stun <= 0) {
+        b.shove = side * 2.3
+        b.stun = 0.13
+        b.v *= 0.975
+        this.shake = Math.max(this.shake, 0.13)
+      }
+      return
+    }
     if (!inPlay(b) || (b.stun > 0 && !hard)) return
     b.stun = 0.52
     if (b === this.you) {
@@ -301,22 +319,24 @@ export class Sprint {
   }
   private drive(dt: number, c: Controls) {
     const p = this.you
-    const active =
-      p.v >= 0 &&
-      !c.drift &&
-      c.boost &&
-      this.fuel > 0 &&
-      c.gas &&
-      !c.brake &&
-      p.guard <= 0 &&
-      p.stun <= 0
+    const assisted = this.assisted ? assistedRide(this, c, dt) : null
+    const active = assisted
+      ? assisted.boost
+      : p.v >= 0 &&
+        !c.drift &&
+        c.boost &&
+        this.fuel > 0 &&
+        c.gas &&
+        !c.brake &&
+        p.guard <= 0 &&
+        p.stun <= 0
     if (active && !this.boosting && this.clock - this.lastBoost > 0.35) {
       this.lastBoost = this.clock
       this.events.push('boost')
     }
     this.boosting = active
     if (active) this.fuel = approach(this.fuel, dt / 1.75)
-    const velocity = ride(p, c, active, dt)
+    const velocity = assisted?.velocity ?? ride(p, c, active, dt)
     this.field.prepare(p, velocity)
   }
   private rival(b: Bike, i: number, dt: number) {
@@ -373,7 +393,12 @@ export class Sprint {
   private fight(b: Bike, target: Bike, dt: number) {
     if (b.swing <= contact || b.swing - dt > contact || !inPlay(target) || !inPlay(b)) return
     const dir = Math.sign(target.x - b.x)
-    if (dir !== b.side || !between(b, target, 1.78, 1.78)) return
+    const playerStrike = this.assisted && b === this.you
+    if (
+      dir !== b.side ||
+      !(playerStrike ? between(b, target, 2.62, 2.22) : between(b, target, 1.78, 1.78))
+    )
+      return
     const perfect = target.guard > 0 && target.guard < 0.24
     const blocked = target.guard > 0
     this.sparks((target.s + b.s) * 0.5, (target.x + b.x) * 0.5, 1.27, dir)
@@ -397,17 +422,26 @@ export class Sprint {
     }
     const counter = b.counter > 0
     target.hurtSide = dir
-    target.shove = dir * (counter ? 9 : 5)
+    target.shove = dir * (counter ? 9 : playerStrike ? (b.kick ? 6 : 2.3) : 5)
     target.hit = 0.47
     target.swing = 0
-    target.balance = Math.max(0, target.balance - (counter ? 100 : b === this.you ? 52 : 36))
-    target.v *= counter ? 0.53 : 0.89
+    target.balance = Math.max(
+      0,
+      target.balance - (counter ? 100 : b === this.you ? 52 : this.assisted ? 24 : 36),
+    )
+    target.v *= counter ? 0.53 : playerStrike && !b.kick ? 0.97 : 0.89
     this.shake = 0.46
     this.events.push('impact')
     if (b === this.you) {
       this.hits++
       this.fuel = Math.min(1, this.fuel + 0.11)
-      this.notify('命中  ·  ' + this.hits)
+      this.combo = this.comboLife > 0 ? this.combo + 1 : 1
+      this.comboLife = 1.45
+      this.notify(
+        (counter ? '反击' : b.kick ? '侧踢' : '拳击') +
+          (this.combo > 1 ? ' · ' + this.combo + ' 连击' : '命中'),
+      )
+      this.shake = b.kick ? 0.75 : 0.54
     } else {
       this.flash = 0.38
       this.notify('受到撞击')
@@ -464,7 +498,10 @@ export class Sprint {
       animate(p, dt)
       return
     }
-    if (this.time === 0 && !c.gas && !c.brake) return
+    if (!this.assisted && this.time === 0 && !c.gas && !c.brake) return
+    this.comboLife = approach(this.comboLife, dt)
+    this.buffer = approach(this.buffer, dt)
+    if (this.assisted && c.attack && !this.lastAttack) this.buffer = 0.32
     if (c.reset && !this.lastReset && !p.fall && p.invulnerable <= 0 && this.time > 0) {
       this.rejoin(p, Math.max(0, Math.min(p.s - 3, LENGTH - 3)))
       this.resets++
@@ -528,7 +565,15 @@ export class Sprint {
       this.crash(p, -Math.sign(p.slip))
     }
     this.passCars(old)
-    if (c.attack && !this.lastAttack && inPlay(p) && p.cool <= 0 && !p.guard && p.hit <= 0) {
+    if (
+      (this.assisted ? this.buffer > 0 : c.attack && !this.lastAttack) &&
+      inPlay(p) &&
+      p.cool <= 0 &&
+      !p.guard &&
+      p.hit <= 0
+    ) {
+      this.buffer = 0
+      p.kick = this.assisted && (p.counter > 0 || (this.comboLife > 0 && this.combo % 2 === 1))
       const target = this.nearest
       this.swingTarget = target
       p.side = target ? Math.sign(target.x - p.x) : Math.sign(c.steer) || -1
@@ -545,7 +590,7 @@ export class Sprint {
           !this.threat &&
           p.hit <= 0 &&
           b.swing === 0 &&
-          this.time > 1.32 + i * 0.35 &&
+          this.time > (this.assisted ? 1.8 : 1.32) + i * 0.35 &&
           between(p, b, 1.48, 1.61) &&
           b.cool <= 0 &&
           b.hit <= 0 &&

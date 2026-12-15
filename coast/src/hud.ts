@@ -70,7 +70,7 @@ export function gauges(r: Sprint, inputs: Inputs) {
   const racing = r.phase === 'run' && r.time > 0.5 && !p.fall
   const reverse = p.v < -0.05
   const lost = Math.abs(p.yaw) > 1.64 || p.x > 7 || p.s < -2
-  turn.hidden = (!b && !lost) || !racing
+  turn.hidden = r.assisted || (!b && !lost) || !racing
   if (b && racing) {
     turn.classList.toggle('warning', b.slow)
     turn.classList.toggle('left', b.turn.angle < 0)
@@ -84,7 +84,7 @@ export function gauges(r: Sprint, inputs: Inputs) {
         : key + (b.turn.angle > 0 ? '右转' : '左转')
     turnText.textContent = guide + '  /  ' + speed + ' km/h'
   }
-  if (racing && p.slide > 0.32) {
+  if (!r.assisted && racing && p.slide > 0.32) {
     turn.hidden = false
     turn.classList.toggle('warning', p.unstable > 0.05)
     turnText.textContent = p.unstable > 0.05 ? '松开漂移' : '漂移'
@@ -120,10 +120,19 @@ export function gauges(r: Sprint, inputs: Inputs) {
   )
   const threat = r.threat
   const target = threat ?? r.nearest
-  const guard = inputs.gamepad ? 'LB' : 'K'
+  const guard = inputs.touch ? '盾牌' : inputs.gamepad ? 'LB' : 'K'
   const strike = inputs.touch ? '攻击' : inputs.gamepad ? 'A' : '空格'
   const fight = el('fight')
-  const hint = threat ? guard + ' 格挡' : p.counter > 0 ? strike + ' 反击' : strike + ' 攻击'
+  const nextKick = r.assisted && r.comboLife > 0 && r.combo % 2 === 1
+  const hint = threat
+    ? guard + ' 格挡'
+    : p.counter > 0
+      ? strike + ' 反击'
+      : strike + (nextKick ? ' 侧踢' : ' 攻击')
+  const combat = el('combat')
+  combat.hidden = !r.assisted || !racing
+  combat.textContent = '命中 ' + r.hits + '　击倒 ' + r.knockouts
+  combat.classList.toggle('hot', r.comboLife > 1.12)
   const left = target && target.x < p.x
   fight.classList.toggle('left', !!left)
   fight.classList.toggle('danger', !!threat)
@@ -135,6 +144,6 @@ export function gauges(r: Sprint, inputs: Inputs) {
       : ''
   el('touch').classList.toggle('inReach', !!target && p.cool <= 0 && racing)
   el('touch').classList.toggle('danger', !!threat && p.guardLock <= 0)
-  el('touch').classList.toggle('slow', !!b?.slow && racing)
+  el('touch').classList.toggle('slow', !r.assisted && !!b?.slow && racing)
   el('touch').classList.toggle('exhausted', p.guardLock > 0.21)
 }

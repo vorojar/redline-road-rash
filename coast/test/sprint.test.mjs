@@ -8,7 +8,7 @@ function tick(r, frames, changes = {}) {
   for (let i = 0; i < frames; i++) r.tick(STEP, input)
 }
 function start() {
-  const r = new Sprint()
+  const r = new Sprint(false)
   r.start()
   tick(r, 270)
   assert.equal(r.phase, 'run')
@@ -55,7 +55,7 @@ test('three starting beats, all bikes wait for first throttle', () => {
 })
 
 test('pause freezes the countdown, then freezes motion, fuel and the race clock', () => {
-  const r = new Sprint()
+  const r = new Sprint(false)
   r.start()
   for (const phase of ['count', 'run']) {
     tick(r, 48, { gas: true, boost: true })

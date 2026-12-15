@@ -1,0 +1,71 @@
+import type { Bike, Controls, Sprint } from './race.ts'
+import { curvature, heading } from './track.ts'
+const { abs, sign, min, max, atan, atan2, exp, sin, cos } = Math
+const clamp = (v: number, limit: number) => max(-limit, min(limit, v))
+const blend = (v: number, t: number, k: number, dt: number) => v + (t - v) * (1 - exp(-k * dt))
+
+// Steering now requests lateral travel. The player owns the chosen line,
+// while the road tangent and the speed planner handle each bend.
+export function assistedRide(r: Sprint, c: Controls, dt: number) {
+  const b = r.you
+  const curve = curvature(b.s)
+  const upcoming = abs(curvature(b.s + b.v * 0.4))
+  const cap = min(31, Math.sqrt(10.3 / max(upcoming, 0.0001)))
+  const boost = c.boost && !c.brake && !b.guard && b.stun <= 0 && r.fuel > 0
+  const target = c.brake ? 0 : cap + (boost ? 7 : 0) - (b.guard ? 1 : 0)
+  const acceleration = max(-19, min((target - b.v) * 3.2, boost ? 17 : 9.9))
+  b.v = max(0, b.v + acceleration * dt)
+  b.braking = acceleration < -2
+  b.steer = blend(b.steer, c.steer, 17, dt)
+  b.slide = blend(b.slide, c.drift && b.v > 8 ? 1 : 0, 10, dt)
+  const speed = min(1, b.v / 5)
+  let lateral = b.steer * (5.6 + 1.4 * b.slide)
+  if (abs(c.steer) < 0.12) {
+    const rival = r.nearest
+    if (rival) {
+      const dx = rival.x - b.x
+      lateral += clamp((dx - sign(dx) * 1.14) * 4, 2.8)
+      // Match a nearby opponent briefly to keep a second strike in reach.
+      if (!boost && !c.brake && !rival.hit && abs(rival.v - b.v) < 5)
+        b.v = blend(b.v, rival.v + clamp((rival.s - b.s) * 1.4, 2), 2, dt)
+    }
+  }
+  let left = -4.15,
+    right = 4.15
+  for (const car of r.cars) {
+    const gap = car.s - b.s
+    if (gap > -4.8 && gap < max(9, (b.v - car.v) * 0.79 + 4)) {
+      if (car.x < 0) left = max(left, car.x + 2.02)
+      else right = min(right, car.x - 2.02)
+    }
+  }
+  for (const o of r.pack) {
+    if (o.fall) {
+      for (const [s, x] of [
+        [o.fall.s, o.fall.x],
+        [o.fall.riderS, o.fall.riderX],
+      ]) {
+        if (s - b.s < -2.5 || s - b.s > max(6, b.v * 0.54) || abs(x - b.x) > 2) continue
+        lateral += b.x < x ? -4.8 : 4.8
+      }
+    } else if (abs(o.s - b.s) < 3.4 && abs(o.x - b.x) < 1.18) {
+      const dx = b.x - o.x
+      lateral += sign(dx || 1) * (1.18 - abs(dx)) * 13
+    }
+  }
+  const sideways =
+    clamp(max((left - b.x) * 7, min((right - b.x) * 7, lateral + b.shove * 0.62)), 6.4) * speed
+  const angle = heading(b.s + b.v * dt * 0.5)
+  const v = b.v * (1 - b.x * curve)
+  b.course = angle + atan2(sideways, max(7, v))
+  b.slip = blend(b.slip, b.slide * b.steer * 0.24, 9, dt)
+  b.rate = curve * b.v
+  b.tilt = blend(b.tilt, clamp(-atan((curve * b.v * b.v) / 14) - sideways * 0.084, 0.82), 10, dt)
+  b.pitch = blend(b.pitch, -acceleration * 0.0033, 10, dt)
+  b.compression = blend(b.compression, -acceleration * 0.0015, 12, dt)
+  b.fork = curve * 1.58 + sideways * 0.014
+  return {
+    boost,
+    velocity: { x: v * sin(angle) + sideways * cos(angle), z: -v * cos(angle) + sideways * sin(angle) },
+  }
+}

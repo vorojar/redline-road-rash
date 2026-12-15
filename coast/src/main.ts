@@ -17,11 +17,19 @@ const params = new URLSearchParams(location.search)
 const practice = params.has('test')
 const low = matchMedia('(pointer:coarse)').matches || params.has('touch')
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
+const assisted = !params.has('manual')
+document.body.classList.toggle('assisted', assisted)
+if (assisted) {
+  document.querySelector('.touchTip')!.textContent = '自动驾驶 · 左右换线 · 连按拳头出拳和侧踢'
+  $('padKeys').textContent = 'A 拳脚连击　LB 格挡　左摇杆 换线　RB 冲刺　LT 减速　Start 暂停'
+  document.querySelector('.route')!.lastChild!.textContent = '自动驾驶'
+  document.querySelector('[data-input="attack"]')!.setAttribute('aria-label', '拳脚连击')
+}
 const audio = new Sound()
-let race = new Sprint(),
+let race = new Sprint(assisted),
   peak = 0
 let ready = false
-const recordKey = 'redline.sunset-sprint.v3'
+const recordKey = assisted ? 'redline.brawl.v1' : 'redline.sunset-sprint.v3'
 let record = Infinity
 if (!practice)
   try {
@@ -60,7 +68,7 @@ $('resume').onclick = $('pause').onclick = pause
 document.querySelectorAll('[data-back]').forEach((el) =>
   el.addEventListener('click', () => {
     race.dispose()
-    race = new Sprint()
+    race = new Sprint(assisted)
     inputs.clear()
   }),
 )
@@ -126,7 +134,7 @@ function ui() {
       ? ''
       : r.noteLife > 0
         ? r.note
-        : p.v === 0 && r.phase === 'run' && !inputs.touch
+        : !assisted && p.v === 0 && r.phase === 'run' && !inputs.touch
           ? inputs.gamepad
             ? '按住 RT 加速'
             : '按住 W 或 ↑ 加速'
@@ -315,7 +323,7 @@ async function init() {
   race.count = 0
   draw(0)
   race.dispose()
-  race = new Sprint()
+  race = new Sprint(assisted)
   draw(0)
   ready = true
   ui()
@@ -331,7 +339,7 @@ async function init() {
       lag -= STEP
       peak = Math.max(peak, race.you.v)
     }
-    audio.update(race, c.gas)
+    audio.update(race, assisted ? !race.you.braking : c.gas)
     ui()
     draw(h)
     frames++

@@ -816,3 +816,61 @@ time {
 #touch button:disabled {
   opacity: 0.45;
 }
+
+#brawlKeys,
+.assisted #keys,
+.assisted #touch [data-input='drift'],
+.assisted #touch [data-input='reset'] {
+  display: none;
+}
+.assisted:not(.touch):not(.gamepad) #brawlKeys {
+  display: flex;
+  gap: 1.65em;
+  flex-wrap: wrap;
+}
+#brawlKeys span {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+#brawlKeys span:first-child {
+  color: var(--gold);
+}
+#combat {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 800 clamp(13px, 1.25vw, 20px) sans-serif;
+  white-space: nowrap;
+  color: white;
+  text-shadow: 0 2px 5px #12131b;
+  transition: color 0.12s;
+}
+#combat.hot {
+  color: var(--gold);
+}
+.assisted.touch #fight:not(:empty) {
+  display: block !important;
+  font-size: clamp(11px, 1.55vw, 15px);
+  top: 44%;
+}
+.assisted #touch div:nth-child(2) [data-input='attack'] {
+  width: clamp(52px, 9.5vw, 100px);
+  background: #c33419db;
+  color: white;
+}
+.assisted #touch.inReach [data-input='attack'] {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.assisted #touch [data-input='attack'].active {
+  transform: scale(0.88);
+}
+@media (max-width: 880px) {
+  .assisted:not(.touch):not(.gamepad) #brawlKeys {
+    font-size: 11px;
+    gap: 1vw;
+  }
+}
