@@ -31,4 +31,3 @@ npm run dev
 - `?test` 隔离个人最佳时间，`?test&touch` 模拟触控布局，`?test&gl` 强制测试 WebGL 2。
 - 比赛逻辑按 120 Hz 更新，计时按越线时刻插值。浏览器只保存个人最佳时间，键名为 `redline.sunset-sprint.v1`。
 - [素材与许可](coast/public/coast-credits.html)记录了车手、车辆、路面、环境和声音的来源。
-- [Godot v0.5 归档](docs/godot-v05.md)保留旧版工程说明。新版独立运行，不读取旧生涯存档。

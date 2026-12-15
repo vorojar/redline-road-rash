@@ -1,6 +1,6 @@
 # 科技品牌高速广告画面
 
-2026-09-10 使用内置 imagegen 分别生成七张画面，原图复制为同目录的 nvidia.png、microsoft.png、apple.png、amazon.png、anthropic.png、gemini.png、tesla.png。Godot 导入时限制为 1024 像素并生成 mipmaps，原 PNG 不裁切、不变形。
+2026-09-10 使用内置 imagegen 分别生成七张画面，原图复制为同目录的 nvidia.png、microsoft.png、apple.png、amazon.png、anthropic.png、gemini.png、tesla.png。原 PNG 不裁切、不变形。
 
 每张使用以下完整提示词，将 `{brand}` 和 `{style}` 替换为表中内容：
 

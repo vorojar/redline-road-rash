@@ -64,7 +64,7 @@ def body_form(name,rings,material):
  return finish(obj,name,material)
 
 if '--rider-only' not in sys.argv:
- # Blender +Y is forward, Z up. glTF conversion produces Godot -Z forward.
+ # Blender +Y is forward, Z up. glTF conversion produces -Z forward.
  for y in [-.79,.79]:
   before=set(bpy.context.scene.objects)
   wheel_root=bpy.data.objects.new('WheelRear' if y<0 else 'WheelFront',None);bpy.context.collection.objects.link(wheel_root);wheel_root.location=(0,y,.34)

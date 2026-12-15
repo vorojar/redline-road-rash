@@ -6,8 +6,7 @@
 - `textures/ground/Ground037_*`: ambientCG Ground 037, CC0 1.0. Source: https://ambientcg.com/view?id=Ground037 ; download: https://ambientcg.com/get?file=Ground037_1K-JPG.zip
 - ambientCG license: https://docs.ambientcg.com/license/ ; CC0 legal text: https://creativecommons.org/publicdomain/zero/1.0/
 - Audio: dklon motorcycle field recordings and derived loops (CC-BY-SA 3.0), Umplix “Super Wreck Roadway” music (CC0), plus original layered Foley. Full source links, modifications and licenses: `AUDIO.md`.
-- macOS keyboard UI uses system fonts. Windows and touch UI bundle Noto Sans SC under SIL OFL 1.1; the Web build uses a glyph subset described below.
-- Godot Engine: MIT license, https://godotengine.org/license/ . The local runtime and export template are from the official Godot GitHub release 4.7.2-stable.
+- Source art uses Noto Sans SC under SIL OFL 1.1. The web game uses Barlow Condensed and system fonts. See coast/public/coast-credits.html.
 
 REDLINE is a working local project name. No affiliation with Electronic Arts or Road Rash is claimed. The project is published on GitHub Pages. Third-party store listings, code-signing with a distribution identity and notarization have not been performed.
 
@@ -23,7 +22,7 @@ v0.4.1 应用图标由内置 imagegen 为 REDLINE 原创生成：深色圆角方
 Windows 中文字体：Google Fonts / Noto Sans SC，SIL Open Font License 1.1，许可证附 `NotoSansSC-OFL.txt`。原始字体：https://github.com/google/fonts/tree/main/ofl/notosanssc 。未修改字形；粗体通过运行时 FontVariation 显示。
 
 
-Web 字体：`fonts/RedlineUI.ttf` 为 Noto Sans SC 的字形子集，由 `scripts/build_web_font.py` 生成，字体族名改为 Redline UI。保留现有字形轮廓、hinting、可变字重及排版特性；SIL OFL 1.1 许可证仍附 `NotoSansSC-OFL.txt`。完整原字体保留在源码中。
+Web 字体：`fonts/RedlineUI.ttf` 为 Noto Sans SC 的字形子集，用于旧版界面，字体族名改为 Redline UI。保留现有字形轮廓、hinting、可变字重及排版特性；SIL OFL 1.1 许可证仍附 `NotoSansSC-OFL.txt`。完整原字体保留在源码中。
 
 触控图标：Lucide，ISC license；`ui/*.svg` 来自 https://github.com/lucide-icons/lucide/tree/94e4cb9d9db5907053ebf3636a97c45529cf776b/icons 。使用 hand-fist、shield、zap、pause、disc-3、hand-grab、move-horizontal；仅将固有尺寸设为 96px、描边设为白色供运行时着色。许可证附 `LUCIDE_LICENSE.txt`。
 

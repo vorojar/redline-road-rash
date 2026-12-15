@@ -67,7 +67,6 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT,'assets/models/sedan.glb'),
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'assets/models/source/sedan.blend'))
 
 # Separate box truck with a short cab, twin rear wheels, framed doors and steps.
-# Godot footprint remains x +/-1.08, z -2.15..3.9 for existing contacts.
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 cargo=mat('Cargo enamel',(.54,.58,.57),.15,.58)
 cube('Truck chassis',(0,-.85,.52),(1.75,5.75,.22),dark,.05)
