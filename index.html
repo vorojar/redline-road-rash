@@ -12,8 +12,10 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-DTychCsA.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DT9KNfYt.css">
+    <script type="module" crossorigin src="./assets/index-CSAZxroS.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-CzoZpxxG.js">
+    <link rel="modulepreload" crossorigin href="./assets/rapier-OnF19VgH.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BsbroxET.css">
   </head>
   <body data-phase="loading">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -71,7 +73,7 @@
         <button class="cta" id="start">
           <span>开始比赛</span><svg><use href="#step" /></svg>
         </button>
-        <div class="touchTip">自动油门 · 手动过弯 · 急弯前点刹</div>
+        <div class="touchTip">自动油门 · 弯前点刹 · 按住刹车可倒车</div>
         <p id="record"></p>
       </section>
       <section id="hold">
@@ -102,11 +104,13 @@
     <footer>
       <div id="keys">
         <span><kbd>W</kbd>油门</span><span><kbd>A</kbd><kbd>D</kbd>转向</span
-        ><span><kbd>S</kbd>刹车</span><span><kbd>SPACE</kbd>攻击</span><span><kbd>K</kbd>格挡</span
-        ><span><kbd>SHIFT</kbd>冲刺</span>
+        ><span><kbd>S</kbd>刹车 / 倒车</span><span><kbd>SPACE</kbd>攻击</span
+        ><span><kbd>K</kbd>格挡</span><span><kbd>SHIFT</kbd>冲刺</span><span><kbd>X</kbd>漂移</span
+        ><span><kbd>R</kbd>复位</span>
       </div>
       <span id="padKeys"
-        >RT 油门　左摇杆 转向　LT 刹车　A 攻击　LB 格挡　RB 冲刺　Start 开始 / 暂停</span
+        >RT 油门　左摇杆 转向　LT 刹车 / 倒车　X 漂移　Y 复位　A 攻击　LB 格挡　RB 冲刺　Start 开始 /
+        暂停</span
       >
       <a href="./coast-credits.html" target="_blank" rel="noopener">制作与授权</a>
     </footer>
@@ -147,6 +151,7 @@
         ><button data-input="right" aria-label="右转">
           <svg style="transform: rotate(180deg)"><use href="#arrow" /></svg>
         </button>
+        <button data-input="drift">漂移</button>
       </div>
       <div>
         <button data-input="guard" aria-label="格挡">
@@ -158,6 +163,7 @@
           <svg><use href="#zap" /></svg>
         </button>
       </div>
+      <button data-input="reset">复位</button>
     </div>
     <div id="rotate">请横屏骑行</div>
     <div id="stats" hidden></div>
