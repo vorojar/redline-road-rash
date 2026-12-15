@@ -1,3 +1,4 @@
+import { compact } from './profile'
 import * as T from 'three/webgpu'
 export function painted(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const surface = document.createElement('canvas')
@@ -62,12 +63,14 @@ export function decal(
   return obj
 }
 export function label(text: string, fg: string, bg: string, aspect = 4) {
-  return painted(256 * aspect, 256, (g) => {
+  const size = compact ? 128 : 256
+  return painted(size * aspect, size, (g) => {
+    if (compact) g.scale(0.5, 0.5)
     g.fillStyle = bg
-    g.fillRect(0, 0, g.canvas.width, 256)
+    g.fillRect(0, 0, 256 * aspect, 256)
     g.fillStyle = fg
     g.font = 'italic 800 185px "Barlow Condensed",sans-serif'
     g.textAlign = 'center'
-    g.fillText(text, g.canvas.width / 2, 191, g.canvas.width * 0.92)
+    g.fillText(text, 128 * aspect, 191, 256 * aspect * 0.92)
   })
 }

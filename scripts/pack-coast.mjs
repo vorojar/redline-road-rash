@@ -1,5 +1,6 @@
 import { NodeIO } from '@gltf-transform/core'
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+import { mkdir } from 'node:fs/promises'
+import { EXTTextureWebP, ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { weld, simplify, meshopt } from '@gltf-transform/functions'
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
@@ -7,7 +8,29 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder })
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready])
-const out = 'coast/public/art/'
+const mobile = process.argv.includes('--mobile')
+const art = 'coast/public/art/'
+const out = mobile ? art + 'mobile/' : art
+if (mobile) {
+  await mkdir(out, { recursive: true })
+  const sizes = {
+    'horizon.webp': 1360,
+    'districts.webp': 768,
+    'port.webp': 768,
+    'garden.webp': 704,
+    'road_Color.webp': 512,
+    'road_Roughness.webp': 384,
+    'road_NormalGL.webp': 512,
+    'rock_diff.jpg': 384,
+    'rock_nor_gl.jpg': 384,
+    'cypress.webp': 384,
+  }
+  for (const [file, width] of Object.entries(sizes))
+    await sharp(art + file)
+      .resize({ width })
+      .webp({ quality: file === 'horizon.webp' ? 82 : 70 })
+      .toFile(out + file.replace('.jpg', '.webp'))
+}
 // Sculpt the four riders in bind space, before packing. Blend at the seams of
 // the gloves, neck and boots to keep the contact points on the original rig.
 function profiles(doc) {
@@ -84,7 +107,23 @@ for (const f of process.argv.includes('--rider')
       }
     }
   }
+  if (mobile) doc.createExtension(EXTTextureWebP).setRequired(true)
   for (const tex of root.listTextures()) {
+    if (mobile) {
+      const max = f === 'ratchet' ? 256 : 512
+      const source = sharp(tex.getImage()).resize({
+        width: max,
+        height: max,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      tex
+        .setImage(
+          await source.webp({ quality: f === 'rider' ? 84 : 76, alphaQuality: 94 }).toBuffer(),
+        )
+        .setMimeType('image/webp')
+      continue
+    }
     let img = sharp(tex.getImage())
     let alpha = (await img.metadata()).hasAlpha && f == 'rider'
     img.resize({ width: f == 'ratchet' ? 1024 : 2048, withoutEnlargement: true })
@@ -92,7 +131,16 @@ for (const f of process.argv.includes('--rider')
       .setImage(await (alpha ? img.png() : img.jpeg({ quality: 94 })).toBuffer())
       .setMimeType(alpha ? 'image/png' : 'image/jpeg')
   }
-  if (f == 'rider')
+  if (mobile) {
+    await doc.transform(
+      weld(),
+      simplify({
+        simplifier: MeshoptSimplifier,
+        ratio: f === 'rider' ? 0.28 : 0.45,
+        error: f === 'rider' ? 0.0035 : 0.004,
+      }),
+    )
+  } else if (f == 'rider')
     await doc.transform(
       weld(),
       simplify({ simplifier: MeshoptSimplifier, ratio: 0.91, error: 0.00032 }),

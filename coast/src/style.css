@@ -334,17 +334,26 @@ h2 {
   width: 100%;
   overflow: hidden;
 }
-.loader:after {
-  content: '';
+#progress {
   display: block;
   height: 100%;
-  width: 45%;
+  width: 0;
   background: var(--gold);
-  animation: load 1s ease-in-out alternate infinite;
+  transition: width 0.18s;
 }
-@keyframes load {
-  to {
-    transform: translateX(125%);
+#retry {
+  padding: 0.6em 1.5em;
+  color: #10141a;
+  background: var(--gold);
+}
+#model button:disabled {
+  opacity: 0.34;
+}
+@media (pointer: coarse) {
+  [data-phase='loading'] .shade {
+    background:
+      linear-gradient(90deg, #070d13ce, #070d1366),
+      url(/art/mobile/horizon.webp?v=1) center/cover;
   }
 }
 #hud {

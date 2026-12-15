@@ -1,3 +1,5 @@
+import { nearby } from './sections'
+import type { Assets } from './assets'
 import { lighting } from './weather'
 import { dot, mix } from 'three/tsl'
 import { onBridge, covered, bridges, villages } from './layout'
@@ -23,25 +25,26 @@ function geom(pos: number[], tex: number[], index: number[]) {
   g.computeVertexNormals()
   return g
 }
-export async function scenery(scene: T.Scene, low: boolean) {
-  const street = harbor(scene, low)
-  const loader = new T.TextureLoader()
+export async function scenery(scene: T.Scene, low: boolean, assets: Assets) {
   let seed = 87391
   function rnd() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   }
-  const [sky, stone, relief, asphalt, normal, rough, tree] = await Promise.all(
-    [
-      'horizon.webp',
-      'rock_diff.jpg',
-      'rock_nor_gl.jpg',
-      'road_Color.webp',
-      'road_NormalGL.webp',
-      'road_Roughness.webp',
-      'cypress.webp',
-    ].map((file) => loader.loadAsync('./art/' + file)),
-  )
+  const [wind, [sky, stone, relief, asphalt, normal, rough, tree]] = await Promise.all([
+    harbor(scene, low, assets),
+    Promise.all(
+      [
+        'horizon.webp',
+        'rock_diff.jpg',
+        'rock_nor_gl.jpg',
+        'road_Color.webp',
+        'road_NormalGL.webp',
+        'road_Roughness.webp',
+        'cypress.webp',
+      ].map((file) => assets.texture(file)),
+    ),
+  ])
   for (const t of [sky, stone, asphalt, tree]) t.colorSpace = T.SRGBColorSpace
   for (const t of [stone, relief, asphalt, normal, rough]) {
     t.wrapS = t.wrapT = T.RepeatWrapping
@@ -74,7 +77,8 @@ export async function scenery(scene: T.Scene, low: boolean) {
   scene.fog = new T.FogExp2(0xe4beb0, 0.0043)
 
   // Keep the horizon fixed at infinity; reflect the same coastline in vehicle paint.
-  const panorama = painted(2048, 1024, (g) => {
+  const panorama = painted(low ? 768 : 2048, low ? 384 : 1024, (g) => {
+    if (low) g.scale(0.375, 0.375)
     const src = sky.image as HTMLImageElement
     g.fillStyle = '#46566a'
     g.fillRect(0, 0, 2048, 1024)
@@ -103,14 +107,18 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const skyPos: number[] = [],
     skyUV: number[] = [],
     skyIndices: number[] = []
+  // Complete the reverse view with the same graded material. A half dome
+  // leaked the ungraded environment map at the edge of wide phone screens.
+  const bearing = (u: number) => (u - 0.307) * PI - 0.29
+  const panoramaU = (u: number) => 1 - Math.abs(1 - u)
   for (let j = 0; j <= 44; j++)
     for (let i = 0; i <= 144; i++) {
-      const u = i / 144,
+      const u = i / 72,
         f = j / 44
-      const a = (u - 0.307) * 3.16 - 0.29,
+      const a = bearing(u),
         el = (f - 0.473) * 1.074
       skyPos.push(460 * cos(el) * sin(a), 460 * sin(el), -460 * cos(el) * cos(a))
-      skyUV.push(u, f)
+      skyUV.push(panoramaU(u), f)
       if (i && j) {
         const k = j * 145 + i
         skyIndices.push(k - 146, k - 145, k, k - 146, k, k - 1)
@@ -147,12 +155,12 @@ export async function scenery(scene: T.Scene, low: boolean) {
     waterIds: number[] = []
   for (let j = 0; j <= 42; j++)
     for (let i = 0; i <= 96; i++) {
-      const u = i / 96,
+      const u = i / 48,
         f = 0.462 - j * 0.0109
-      const a = (u - 0.307) * 3.16 - 0.29,
+      const a = bearing(u),
         r = -seaLevel / Math.tan((0.473 - f) * 1.074)
       waterPos.push(r * sin(a), seaLevel, -r * cos(a))
-      waterUV.push(u, f)
+      waterUV.push(panoramaU(u), f)
       if (i && j) {
         const k = j * 97 + i
         waterIds.push(k - 98, k, k - 97, k - 98, k - 1, k)
@@ -169,15 +177,16 @@ export async function scenery(scene: T.Scene, low: boolean) {
     start = -22,
     end = 310,
     repeat = 1,
+    origin = start,
   ) {
     const p: number[] = [],
       t: number[] = [],
       ids: number[] = []
-    const n = Math.ceil((end - start) * 1.4)
+    const n = Math.ceil((end - start) * (low ? 0.75 : 1.4))
     for (let i = 0; i <= n; i++) {
       const s = start + (i * (end - start)) / n
       p.push(...at(s, x0, y).toArray(), ...at(s, x1, y).toArray())
-      t.push(0, (s - start) / repeat, (x1 - x0) / repeat, (s - start) / repeat)
+      t.push(0, (s - origin) / repeat, (x1 - x0) / repeat, (s - origin) / repeat)
       if (i) {
         const k = i * 2
         ids.push(k - 2, k - 1, k, k, k - 1, k + 1)
@@ -190,7 +199,8 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const road = new T.MeshPhysicalNodeMaterial()
   const tex = texture(asphalt)
   const grain = texture(rough).r
-  const wear = painted(768, 4096, (g) => {
+  const wear = painted(low ? 384 : 768, low ? 1024 : 4096, (g) => {
+    if (low) g.scale(0.5, 0.25)
     g.fillStyle = '#fafafa'
     g.fillRect(0, 0, 768, 4096)
     // Eight soft wheel tracks running lengthwise through the four lanes.
@@ -252,7 +262,6 @@ export async function scenery(scene: T.Scene, low: boolean) {
   road.normalMap = normal
   road.normalScale.setScalar(0.77)
   const endRoad = LENGTH + 106
-  ribbon(road, -5.85, 5.85, 0, -22, endRoad, 4.7)
   const white = std('#e5e1cb', 0.81),
     amber = std('#ffb42a', 0.78)
   const charcoal = std('#24252a'),
@@ -301,47 +310,6 @@ export async function scenery(scene: T.Scene, low: boolean) {
     )
   }
   const edgeMat = new T.MeshStandardMaterial({ map: stone, normalMap: relief, color: 0x857565 })
-  for (const side of [-1, 1]) {
-    ribbon(white, side * 5.16 - 0.076, side * 5.16 + 0.076, 0.012, -20, endRoad, 5)
-    ribbon(amber, side * 0.118 - 0.052, side * 0.118 + 0.052, 0.013, -20, endRoad, 5)
-    ribbon(edgeMat, side * 6.8 - 1.02, side * 6.8 + 1.02, -0.02, -22, endRoad, 3.1)
-    for (let s = -12; s < endRoad; s += 5) {
-      box(s, 0.12 * side, 0.035, 0.089, 0.026, 0.16, gold)
-      if (s % 2 === 0) box(s, side * 2.63, 0.009, 0.094, 0.013, 2.45, white)
-    }
-    for (let s = -16; s < endRoad; s += 4) {
-      if (side > 0 && inTown(s)) continue
-      box(s, 5.78 * side, 0.366, 0.118, 0.772, 0.14, dark)
-      if (s % 8 === 0) {
-        box(s, 5.78 * side, 0.77, 0.16, 0.32, 0.14, silver)
-        box(s, 5.78 * side, 0.83, 0.136, 0.108, 0.16, side < 0 ? gold : red)
-      }
-    }
-    // Continuous profiled beam follows both elevation and bend, without a gap at the posts.
-    const profile = [
-      [0, 0.35],
-      [0.044, 0.4],
-      [-0.036, 0.47],
-      [0.027, 0.54],
-      [-0.036, 0.61],
-      [0.04, 0.69],
-      [0, 0.73],
-    ]
-    const pos: number[] = [],
-      t: number[] = [],
-      ids: number[] = []
-    for (let i = 0; i <= (endRoad + 16) * 2; i++)
-      for (let j = 0; j < profile.length; j++) {
-        const [dx, y] = profile[j]
-        pos.push(...at(-16 + i * 0.5, side * (5.68 + dx), y).toArray())
-        t.push(i * 0.1, j * 0.16)
-        const k = i * 7 + j
-        if (i && j && !(side > 0 && inTown(-16 + i * 0.5 - 0.25)))
-          ids.push(k - 8, k - 7, k, k - 8, k, k - 1)
-      }
-    zinc.side = T.DoubleSide
-    mesh(geom(pos, t, ids), zinc, true)
-  }
   for (const s of [0, LENGTH]) {
     for (let i = 0; i < 24; i++)
       for (let j = 0; j < 2; j++)
@@ -363,35 +331,139 @@ export async function scenery(scene: T.Scene, low: boolean) {
     color: 0xb6a99a,
     side: T.DoubleSide,
   })
-  const p: number[] = [],
-    t: number[] = [],
-    ids: number[] = []
-  for (let i = 0; i <= endRoad + 25; i++) {
-    const s = i - 25
-    const bridgeClearance = Math.max(
-      ...bridges.map(([a, b]) => T.MathUtils.smoothstep(Math.min(s - a, b - s), -25, 0)),
-    )
-    const height = (13 + 6 * sin(s * 0.094) + 3 * cos(s * 0.16)) * (1 - bridgeClearance)
-    const retreat = setback(s) * 17.4 + bridgeClearance * 57
-    for (let j = 0; j <= 24; j++) {
-      const f = j / 24
-      const x =
-        6.2 +
-        retreat +
-        f * 10 +
-        Math.sqrt(f) * (1.66 * sin(s * 0.44 + f * 6) + 1.2 * cos(s * 0.93) + rnd()) +
-        2.1 * sin(s * 0.09) ** 2
-      const y = -1 + f * (height + rnd() * 2) + sin(f * 12 + s * 0.21) * 0.64
-      p.push(...at(s, x, y).toArray())
-      t.push(s / 6, y / 5 + x / 14)
-      const k = i * 25 + j
-      if (i && j) ids.push(k - 26, k - 25, k, k - 26, k, k - 1)
+  const unit = new T.BoxGeometry()
+  function stretch(from: number, until: number) {
+    const parts = new T.Group()
+    const posts = new Map<T.Material, T.Matrix4[]>()
+    const dummy = new T.Object3D()
+    function post(s: number, x: number, h: number, w: number, t: number, d: number, m: T.Material) {
+      if (!low) {
+        box(s, x, h, w, t, d, m)
+        return
+      }
+      if (!posts.has(m)) posts.set(m, [])
+      dummy.position.copy(at(s, x, h))
+      dummy.rotation.set(Math.atan(grade(s)), -heading(s), 0, 'YXZ')
+      dummy.scale.set(w, t, d)
+      dummy.updateMatrix()
+      posts.get(m)!.push(dummy.matrix.clone())
+    }
+    function addRibbon(
+      mat: T.Material,
+      x0: number,
+      x1: number,
+      y: number,
+      start: number,
+      end: number,
+      repeat: number,
+    ) {
+      parts.add(
+        ribbon(mat, x0, x1, y, from === 0 ? start : from, Math.min(until, end), repeat, start),
+      )
+    }
+    addRibbon(road, -5.85, 5.85, 0, -22, endRoad, 4.7)
+    for (const side of [-1, 1]) {
+      addRibbon(white, side * 5.16 - 0.076, side * 5.16 + 0.076, 0.012, -20, endRoad, 5)
+      addRibbon(amber, side * 0.118 - 0.052, side * 0.118 + 0.052, 0.013, -20, endRoad, 5)
+      addRibbon(edgeMat, side * 6.8 - 1.02, side * 6.8 + 1.02, -0.02, -22, endRoad, 3.1)
+      for (let s = from === 0 ? -12 : from + 3; s < until; s += 5) {
+        post(s, 0.12 * side, 0.035, 0.089, 0.026, 0.16, gold)
+        if (s % 2 === 0) post(s, side * 2.63, 0.009, 0.094, 0.013, 2.45, white)
+      }
+      for (let s = from === 0 ? -16 : from; s < until; s += 4) {
+        if (side > 0 && inTown(s)) continue
+        post(s, 5.78 * side, 0.366, 0.118, 0.772, 0.14, dark)
+        if (s % 8 === 0) {
+          post(s, 5.78 * side, 0.77, 0.16, 0.32, 0.14, silver)
+          post(s, 5.78 * side, 0.83, 0.136, 0.108, 0.16, side < 0 ? gold : red)
+        }
+      }
+      // Continuous profiled beam follows both elevation and bend, without a gap at the posts.
+      const profile = [
+        [0, 0.35],
+        [0.044, 0.4],
+        [-0.036, 0.47],
+        [0.027, 0.54],
+        [-0.036, 0.61],
+        [0.04, 0.69],
+        [0, 0.73],
+      ]
+      const pos: number[] = [],
+        t: number[] = [],
+        ids: number[] = []
+      const step = low ? 1 : 0.5
+      const base = from === 0 ? -16 : from
+      for (let i = 0; i <= (until - base) / step; i++)
+        for (let j = 0; j < profile.length; j++) {
+          const [dx, y] = profile[j]
+          pos.push(...at(base + i * step, side * (5.68 + dx), y).toArray())
+          t.push(i * 0.1, j * 0.16)
+          const k = i * 7 + j
+          if (i && j && !(side > 0 && inTown(base + i * step - step / 2)))
+            ids.push(k - 8, k - 7, k, k - 8, k, k - 1)
+        }
+      zinc.side = T.DoubleSide
+      parts.add(mesh(geom(pos, t, ids), zinc, !low))
+    }
+    const p: number[] = [],
+      t: number[] = [],
+      ids: number[] = []
+    const base = from === 0 ? -25 : from
+    const rows = low ? 10 : 24
+    for (let i = 0; i <= until - base; i++) {
+      const s = base + i
+      const bridgeClearance = Math.max(
+        ...bridges.map(([a, b]) => T.MathUtils.smoothstep(Math.min(s - a, b - s), -25, 0)),
+      )
+      const height = (13 + 6 * sin(s * 0.094) + 3 * cos(s * 0.16)) * (1 - bridgeClearance)
+      const retreat = setback(s) * 17.4 + bridgeClearance * 57
+      for (let j = 0; j <= rows; j++) {
+        const f = j / rows
+        // Shared edge vertices must not depend on the order of streaming.
+        const noise = low ? Math.sin(s * 73.73 + j * 97.51) * 0.5 + 0.5 : rnd()
+        const x =
+          6.2 +
+          retreat +
+          f * 10 +
+          Math.sqrt(f) * (1.66 * sin(s * 0.44 + f * 6) + 1.2 * cos(s * 0.93) + noise) +
+          2.1 * sin(s * 0.09) ** 2
+        const y = -1 + f * (height + (low ? 1 - noise : rnd()) * 2) + sin(f * 12 + s * 0.21) * 0.64
+        p.push(...at(s, x, y).toArray())
+        t.push(s / 6, y / 5 + x / 14)
+        const k = i * (rows + 1) + j
+        if (i && j) ids.push(k - rows - 2, k - rows - 1, k, k - rows - 2, k, k - 1)
+      }
+    }
+    parts.add(mesh(geom(p, t, ids), crag, !low))
+
+    for (const [mat, matrices] of posts) {
+      const set = new T.InstancedMesh(unit, mat, matrices.length)
+      matrices.forEach((mat, i) => set.setMatrixAt(i, mat))
+      set.receiveShadow = true
+      parts.add(set)
+    }
+    scene.add(parts)
+    return parts
+  }
+  const active = new Map<number, T.Group>()
+  function stream(s: number) {
+    for (const [from, until] of nearby(s, endRoad)) {
+      if (!active.has(from)) active.set(from, stretch(from, until))
+    }
+    for (const [from, group] of active) {
+      if (from > s - 860 && from < s + 800) continue
+      group.removeFromParent()
+      for (const obj of group.children) {
+        if (obj instanceof T.InstancedMesh) obj.dispose()
+        else if (obj instanceof T.Mesh) obj.geometry.dispose()
+      }
+      active.delete(from)
     }
   }
-  mesh(geom(p, t, ids), crag, true)
+  if (!low) stretch(0, endRoad)
   const rocks: T.BufferGeometry[] = []
   function rock(center: T.Vector3, rx: number, ry: number, rz: number) {
-    const g = new T.DodecahedronGeometry(1, 1)
+    const g = new T.DodecahedronGeometry(1, low ? 0 : 1)
     const pos = g.attributes.position
     for (let j = 0; j < pos.count; j++) {
       const x = pos.getX(j),
@@ -432,7 +504,7 @@ export async function scenery(scene: T.Scene, low: boolean) {
   const grass: T.BufferGeometry[] = []
   const scrub = std('#967338')
   scrub.side = T.DoubleSide
-  for (let s = -10; s < 288; s += 0.26) {
+  for (let s = -10; s < 288; s += low ? 0.58 : 0.26) {
     for (const side of [-1, 1]) {
       if (side > 0 && inTown(s)) continue
       const base = at(s, side * (6 + rnd() * 0.92), -0.13)
@@ -687,10 +759,10 @@ export async function scenery(scene: T.Scene, low: boolean) {
     )
   }
   const updateDistricts = landmarks(scene, low)
-  const wind = await street
   for (const [m, geos] of markings) mesh(mergeGeometries(geos), m, true)
   const illuminate = lighting(scene, sun, ambient, low)
   return (s: number, camera: T.Camera, time: number, mode: number, elapsed: number) => {
+    if (low) stream(s)
     clock.value = time
     wind(time, s)
     updateDistricts(s)

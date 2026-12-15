@@ -86,7 +86,8 @@
     <main>
       <div id="load">
         <b>REDLINE</b><span id="loadText">Loading track</span>
-        <div class="loader"></div>
+        <div class="loader"><i id="progress"></i></div>
+        <button id="retry" hidden>Retry</button>
       </div>
       <section id="intro">
         <h1><i></i>REDLINE</h1>
@@ -276,6 +277,16 @@
     </div>
     <div id="rotate">Rotate your device to landscape</div>
     <div id="stats" hidden></div>
+    <script>
+      // Covers a failed module download before the game can display errors.
+      const retry = document.getElementById('retry')
+      retry.onclick = () => location.reload()
+      function showRetry() {
+        if (document.body.dataset.phase === 'loading') retry.hidden = false
+      }
+      window.addEventListener('error', showRetry)
+      setTimeout(showRetry, 15000)
+    </script>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

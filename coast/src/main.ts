@@ -1,3 +1,7 @@
+import { compact as low, webGL } from './profile'
+import { retryURL } from './boot'
+import { Assets } from './assets'
+import { loadPhysics } from './physics'
 import { Studio, showroom, selectors } from './studio'
 import { setupGuide } from './gear-ui'
 import { roadGear } from './gear-view'
@@ -22,7 +26,7 @@ const params = new URLSearchParams(location.search)
 const distanceLabel = (LENGTH / 1000).toFixed(1) + ' KM'
 for (const node of document.querySelectorAll('[data-length]')) node.textContent = distanceLabel
 const practice = params.has('test')
-const low = matchMedia('(pointer:coarse)').matches || params.has('touch')
+
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
 const assisted = !params.has('manual')
 document.body.classList.toggle('assisted', assisted)
@@ -43,7 +47,12 @@ function fit() {
 }
 selectors(fit)
 fit()
-let ready = false
+let ready = false,
+  queued = false,
+  stopped = false
+const bikeButtons = document.querySelectorAll<HTMLButtonElement>('#model button')
+const startLabel = $('start').querySelector('span')!
+for (const b of bikeButtons) b.disabled = true
 const recordKey = assisted ? 'redline.coast3600.auto.v2' : 'redline.coast3600.manual.v2'
 let record = Infinity
 if (!practice)
@@ -54,7 +63,15 @@ if (!practice)
     /* storage disabled, keep the session time */
   }
 function start() {
-  if (guide.open || !ready || innerHeight > innerWidth) return
+  if (guide.open || stopped || innerHeight > innerWidth || document.hidden) return
+  if (!ready) {
+    if (document.body.dataset.phase === 'grid') {
+      audio.unlock()
+      queued = true
+      startLabel.textContent = 'Preparing race…'
+    }
+    return
+  }
   audio.unlock()
   studio.clear()
   race.start()
@@ -63,6 +80,10 @@ function start() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 function suspend() {
+  if (queued) {
+    queued = false
+    startLabel.textContent = 'Start Race'
+  }
   race.pause()
   inputs.clear()
   audio.update(race, false)
@@ -184,36 +205,62 @@ function ui() {
   gauges(r, inputs)
 }
 function problem(e: unknown) {
+  stopped = true
+  suspend()
+  document.body.classList.remove('replaying')
   console.error(e)
   document.body.dataset.phase = 'loading'
   text('loadText', 'Loading failed. Tap to retry · ' + (e instanceof Error ? e.message : String(e)))
+  $('retry').hidden = false
   $('load').onclick = () => location.reload()
 }
 async function init() {
   const renderer = new T.WebGPURenderer({
     canvas: $('track') as HTMLCanvasElement,
     antialias: !low,
-    forceWebGL: params.has('gl'),
+    forceWebGL: webGL,
     powerPreference: 'high-performance',
   })
-  // Some adapters never settle their request, so Three cannot catch an error.
-  // A fresh canvas is needed once WebGPU has claimed the old context.
-  const retryWithGL = () => {
-    const url = new URL(location.href)
-    url.searchParams.set('gl', '1')
+  // A Vulkan device can be lost AFTER init when Chrome imports the first
+  // texture. Watch it for the lifetime of the renderer, not just at startup.
+  const failGraphics = (error: unknown) => {
+    if (stopped) return
+    const url = retryURL(location.href)
+    if (webGL || !url) {
+      problem(error)
+      return
+    }
+    stopped = true
+    suspend()
+    document.body.dataset.phase = 'loading'
+    text('loadText', 'Switching to WebGL 2…')
     location.replace(url)
   }
-  const timeout = params.has('gl') ? undefined : window.setTimeout(retryWithGL, 6000)
+  const onLoss = renderer.onDeviceLost.bind(renderer)
+  renderer.onDeviceLost = (info) => {
+    onLoss(info)
+    failGraphics(new Error('Graphics device lost'))
+  }
+  const timeout = window.setTimeout(
+    () => failGraphics(new Error('Graphics timed out')),
+    webGL ? 14000 : 6000,
+  )
+  const assets = new Assets(low, (completed, total) => {
+    if (!stopped && document.body.dataset.phase === 'loading') {
+      text('loadText', 'Loading garage · ' + completed + ' / ' + total)
+      $('progress').style.width = (completed / total) * 100 + '%'
+    }
+  })
+  text('loadText', 'Starting graphics')
   try {
     await renderer.init()
   } catch (error) {
-    if (params.has('gl')) throw error
-    console.warn('WebGPU initialization failed, retrying in WebGL 2', error)
-    retryWithGL()
+    failGraphics(error)
     return
   } finally {
     window.clearTimeout(timeout)
   }
+  if (stopped) return
   const gpu = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend
   $('track').dataset.backend = gpu ? 'WebGPU' : 'WebGL 2'
   const scene = new T.Scene(),
@@ -231,42 +278,53 @@ async function init() {
       Math.min(
         low ? 1.25 : 1.5,
         devicePixelRatio,
-        Math.sqrt((low ? 960000 : 2300000) / (innerWidth * innerHeight)),
+        Math.sqrt((low ? 680000 : 2300000) / (innerWidth * innerHeight)),
       ),
     )
     renderer.setSize(innerWidth, innerHeight, false)
   }
   resize()
   window.addEventListener('resize', resize)
-  await document.fonts.load('italic 800 40px "Barlow Condensed"')
-  const [world, actors] = await Promise.all([scenery(scene, low), garage(scene, reduced)])
+  text('loadText', 'Loading garage')
+  const [world, { draw: actors, prepare }] = await Promise.all([
+    scenery(scene, low, assets),
+    garage(scene, reduced, assets, low),
+    document.fonts.load('italic 800 40px "Barlow Condensed"'),
+  ])
+  if (stopped) return
   text('loadText', 'Warming up engines')
   const pickups = roadGear(scene, reduced)
   const tracks = skidMarks(scene)
   const spray = trails(scene, low),
     sparks = impacts(scene),
     gulls = flock(scene)
-  const pipeline = new T.RenderPipeline(renderer)
-  const render = pass(scene, camera)
-  const screen = render.getTextureNode()
+  const pipeline = low ? null : new T.RenderPipeline(renderer)
   const flow = uniform(0)
-  const radial = screenUV.sub(vec2(0.5, 0.455))
-  const ring = smoothstep(0.12, 0.65, radial.length())
-  let color = screen.rgb
-  const samples = low ? 3 : 6
-  for (let i = 1; i < samples; i++) {
-    color = color.add(
-      screen.sample(
-        screenUV.sub(
-          radial
-            .mul(ring)
-            .mul(flow)
-            .mul(i / samples),
-        ),
-      ).rgb,
-    )
+  if (pipeline) {
+    const render = pass(scene, camera)
+    const screen = render.getTextureNode()
+    const radial = screenUV.sub(vec2(0.5, 0.455))
+    const ring = smoothstep(0.12, 0.65, radial.length())
+    let color = screen.rgb
+    const samples = 6
+    for (let i = 1; i < samples; i++) {
+      color = color.add(
+        screen.sample(
+          screenUV.sub(
+            radial
+              .mul(ring)
+              .mul(flow)
+              .mul(i / samples),
+          ),
+        ).rgb,
+      )
+    }
+    pipeline.outputNode = vec4(color.div(samples).mul(float(1).sub(ring.mul(0.18))), 1)
   }
-  pipeline.outputNode = vec4(color.div(samples).mul(float(1).sub(ring.mul(0.18))), 1)
+  function present() {
+    if (pipeline) pipeline.render()
+    else renderer.render(scene, camera)
+  }
   let last = performance.now(),
     lag = 0,
     frames = 0,
@@ -290,7 +348,7 @@ async function init() {
       studio.frame(v, camera)
       flow.value = 0
       world(v.you.fall?.s ?? v.you.s, camera, v.clock, showroom.weather, v.time)
-      pipeline.render()
+      present()
       studio.exportFrame()
       return
     }
@@ -428,19 +486,41 @@ async function init() {
     camera.updateProjectionMatrix()
     flow.value = reduced || pre ? 0 : clamp((p.v - 8) * 0.00075, 0, 0.04) + boost * 0.015
     world(p.fall?.s ?? s, camera, t, showroom.weather, race.time)
-    pipeline.render()
+    present()
   }
-  // Warm up every rider and vehicle while the loading screen is still opaque.
-  race.phase = 'count'
-  race.count = 0
+  // Show the chosen rider before loading the solver and the rest of the grid.
   draw(0)
-  race.dispose()
-  race = new Sprint(assisted)
-  fit()
-  draw(0)
-  ready = true
+  if (stopped) return
+  performance.mark('redline-garage')
   ui()
+  async function prepareRace() {
+    await new Promise(requestAnimationFrame)
+    const stalled = window.setTimeout(() => problem(new Error('Race download timed out')), 45000)
+    try {
+      await Promise.all([prepare(), loadPhysics()])
+    } finally {
+      window.clearTimeout(stalled)
+    }
+    if (stopped) return
+    for (const b of bikeButtons) b.disabled = false
+    startLabel.textContent = 'Start Race'
+    performance.mark('redline-ready')
+    ready = true
+    if (queued) {
+      queued = false
+      start()
+    }
+  }
+  void prepareRace().catch(problem)
   function frame(now: number) {
+    if (stopped) return
+    try {
+      update(now)
+    } catch (error) {
+      problem(error)
+    }
+  }
+  function update(now: number) {
     const dt = Math.max(0, (now - last) / 1000)
     last = now
     const h = Math.min(0.1, dt)
@@ -462,6 +542,7 @@ async function init() {
       }
     }
     audio.update(race, c.gas && !race.you.braking)
+    if (stopped) return
     ui()
     draw(h)
     frames++

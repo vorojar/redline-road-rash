@@ -1,8 +1,8 @@
 import { bend, type pose } from './motion.ts'
 import { Euler, Quaternion, Vector3 as V } from 'three'
-import R from '@dimforge/rapier3d-compat'
+import type R from '@dimforge/rapier3d-compat'
 import { at, heading, locate, wrap, elevation } from './road.ts'
-import { Circuit, STEP } from './physics.ts'
+import { Circuit, STEP, engine } from './physics.ts'
 export { STEP }
 export const RECOVERY = 2.6
 type Joint = { pos: V; radius: number; body: R.RigidBody; invMass: number }
@@ -70,7 +70,7 @@ export class Tumble {
     const center = road.clone().add(new V(0, 0.61, 0).applyQuaternion(rot))
     const angular = new V(-0.7, side * 2.14, -side * 4.7).applyAxisAngle(up, -angle)
     const frame = field.world.createRigidBody(
-      R.RigidBodyDesc.dynamic()
+      engine.RigidBodyDesc.dynamic()
         .setTranslation(center.x, center.y + 0.045, center.z)
         .setRotation(rot)
         .setLinvel(v.x, 1.35, v.z)
@@ -87,11 +87,11 @@ export class Tumble {
         this.id,
         'Fallen bike',
       )
-    part(R.ColliderDesc.roundCuboid(0.19, 0.232, 0.615, 0.073), 124)
-    part(R.ColliderDesc.roundCuboid(0.285, 0.05, 0.12, 0.04).setTranslation(0, 0.57, -0.39), 9)
+    part(engine.ColliderDesc.roundCuboid(0.19, 0.232, 0.615, 0.073), 124)
+    part(engine.ColliderDesc.roundCuboid(0.285, 0.05, 0.12, 0.04).setTranslation(0, 0.57, -0.39), 9)
     for (const z of [-0.79, 0.79])
       part(
-        R.ColliderDesc.cylinder(0.094, 0.339)
+        engine.ColliderDesc.cylinder(0.094, 0.339)
           .setTranslation(0, -0.27, z)
           .setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }),
         16,
@@ -104,7 +104,7 @@ export class Tumble {
         .add(inertial)
         .addScaledVector(away, 3.1 + (y - 0.95) * 2.1)
       const body = field.world.createRigidBody(
-        R.RigidBodyDesc.dynamic()
+        engine.RigidBodyDesc.dynamic()
           .setTranslation(pos.x, pos.y, pos.z)
           .setLinvel(vel.x, vel.y, vel.z)
           .setLinearDamping(0.49)
@@ -113,7 +113,7 @@ export class Tumble {
       )
       field.debris(
         body,
-        R.ColliderDesc.ball(radius).setMass(mass).setRestitution(0.18).setFriction(0.95),
+        engine.ColliderDesc.ball(radius).setMass(mass).setRestitution(0.18).setFriction(0.95),
         this.id,
         'Fallen rider',
       )
@@ -165,7 +165,7 @@ export class Tumble {
     tie(8, 14, 0.22, 0.36, 0.56)
     for (const l of this.links) {
       const k = (30000 * l.stiffness) / (l.a.invMass + l.b.invMass)
-      const joint = R.JointData.spring(l.length, k, Math.sqrt(k) * 1.3, origin, origin)
+      const joint = engine.JointData.spring(l.length, k, Math.sqrt(k) * 1.3, origin, origin)
       field.world.createImpulseJoint(joint, l.a.body, l.b.body, true)
     }
   }

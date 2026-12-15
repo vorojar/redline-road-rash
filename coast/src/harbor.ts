@@ -1,3 +1,4 @@
+import type { Assets } from './assets'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { positionLocal, sin, uniform, vec3, uv } from 'three/tsl'
@@ -36,10 +37,9 @@ function tile(g: T.BufferGeometry, index: number) {
   }
   return g
 }
-export async function harbor(scene: T.Scene, low: boolean) {
-  const loader = new T.TextureLoader()
+export async function harbor(scene: T.Scene, low: boolean, assets: Assets) {
   const [port, garden, districts] = await Promise.all(
-    ['port', 'garden', 'districts'].map((name) => loader.loadAsync('./art/' + name + '.webp')),
+    ['port', 'garden', 'districts'].map((name) => assets.texture(name + '.webp')),
   )
   for (const map of [port, garden, districts]) {
     map.colorSpace = T.SRGBColorSpace

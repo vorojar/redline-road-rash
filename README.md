@@ -42,7 +42,7 @@ Switching away from the game or rotating to portrait pauses the race. Press F to
 
 ## Local development
 
-The game lives in `coast/` and uses TypeScript, Three.js, Rapier 3D and Vite. It prefers WebGPU and supports WebGL 2. Use Node.js 22.13 or later. On macOS, double-click the `.command` launcher at the repository root, or run the following commands.
+The game lives in `coast/` and uses TypeScript, Three.js, Rapier 3D and Vite. Desktop prefers WebGPU. Touch devices and Android use WebGL 2 with smaller models, textures and 200 m road sections. The garage opens while the other bikes and physics load. A single tap on Start Race queues the start. Use Node.js 22.13 or later. On macOS, double-click the `.command` launcher at the repository root, or run the following commands.
 
 ```bash
 cd coast
@@ -70,4 +70,5 @@ mkdir -p work/coast/models
 cp scripts/pack-coast.mjs work/coast/models/
 npm install --prefix work/coast/models @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 @gltf-transform/functions@4.5.1 meshoptimizer@1.3.0 sharp@0.35.6
 node work/coast/models/pack-coast.mjs
+node work/coast/models/pack-coast.mjs --mobile
 ```

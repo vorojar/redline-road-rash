@@ -1,4 +1,4 @@
-import R from '@dimforge/rapier3d-compat'
+import type R from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import { at, heading, locate, wrap, elevation } from './road.ts'
 import {
@@ -13,7 +13,14 @@ import {
 } from './layout.ts'
 import type { Bike } from './race.ts'
 
-await R.init()
+// Only an active race needs the WASM solver. Let the garage render first.
+export let engine: typeof R
+export async function loadPhysics() {
+  const { default: rapier } = await import('@dimforge/rapier3d-compat')
+  await rapier.init()
+  engine = rapier
+}
+if (typeof window === 'undefined') await loadPhysics()
 export const STEP = 1 / 120
 export const yawRotation = (yaw: number) => ({
   x: 0,
@@ -42,11 +49,11 @@ const groups = (membership: number, filter: number) => (membership << 16) | filt
 export const floorHeight = (s: number, x: number) =>
   elevation(s) + (inTown(s) && x > 5.8 && Math.abs(s - junction) > 3.5 ? 0.12 : 0)
 export class Circuit {
-  world = new R.World({ x: 0, y: -9.81, z: 0 })
+  world = new engine.World({ x: 0, y: -9.81, z: 0 })
   private info = new Map<number, ColliderInfo>()
   private live = new Map<Bike, Entry>()
   private traffic = new Map<Car, Sedan>()
-  private events = new R.EventQueue(true)
+  private events = new engine.EventQueue(true)
   private unused = Array.from({ length: 8 }, (_, i) => 1 << (3 + i))
   constructor(distance = LENGTH) {
     const w = this.world
@@ -61,7 +68,7 @@ export class Circuit {
       kind: string,
     ) => {
       const c = w.createCollider(
-        R.ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
+        engine.ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
           .setTranslation(p.x, p.y + height / 2 - 0.3, p.z)
           .setRotation(yawRotation(rotation))
           .setCollisionGroups(groups(obstacle, 0xffff))
@@ -99,7 +106,7 @@ export class Circuit {
         wall(at(s + 0.5, 5.85), heading(s), 0.2, 1.31, 0.2, 'Bollard')
     }
     w.createCollider(
-      R.ColliderDesc.trimesh(new Float32Array(points), new Uint32Array(indices))
+      engine.ColliderDesc.trimesh(new Float32Array(points), new Uint32Array(indices))
         .setCollisionGroups(groups(ground, 0xfff8))
         .setFriction(0.88)
         .setRestitution(0.1),
@@ -135,7 +142,7 @@ export class Circuit {
   private upright(b: Bike) {
     const p = at(b.s, b.x, 0.61)
     const body = this.world.createRigidBody(
-      R.RigidBodyDesc.dynamic()
+      engine.RigidBodyDesc.dynamic()
         .setTranslation(p.x, p.y, p.z)
         .enabledTranslations(true, false, true)
         .lockRotations()
@@ -143,10 +150,10 @@ export class Circuit {
         .setCcdEnabled(true),
     )
     const shape = this.world.createCollider(
-      R.ColliderDesc.roundCuboid(0.22, 0.37, 0.875, 0.146)
+      engine.ColliderDesc.roundCuboid(0.22, 0.37, 0.875, 0.146)
         .setMass(241)
         .setCollisionGroups(groups(rolling, 0xfffe))
-        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+        .setActiveEvents(engine.ActiveEvents.COLLISION_EVENTS)
         .setFriction(0.18)
         .setRestitution(0.12),
       body,
@@ -190,7 +197,7 @@ export class Circuit {
       c.reverse = c.v < 0
       const p = at(c.s, c.x, 0.77)
       const body = this.world.createRigidBody(
-        R.RigidBodyDesc.dynamic()
+        engine.RigidBodyDesc.dynamic()
           .setTranslation(p.x, p.y, p.z)
           .setRotation(yawRotation(heading(c.s)))
           .enabledTranslations(true, false, true)
@@ -199,7 +206,7 @@ export class Circuit {
           .setCcdEnabled(true),
       )
       const shape = this.world.createCollider(
-        R.ColliderDesc.roundCuboid(0.86, 0.59, 1.95, 0.14)
+        engine.ColliderDesc.roundCuboid(0.86, 0.59, 1.95, 0.14)
           .setMass(1470)
           .setFriction(0.4)
           .setRestitution(0.1)
@@ -263,10 +270,10 @@ export class Circuit {
   cameraRange(eye: Vector3, target: Vector3) {
     const d = eye.clone().sub(target)
     const hit = this.world.castRay(
-      new R.Ray(target, d.normalize()),
+      new engine.Ray(target, d.normalize()),
       eye.distanceTo(target),
       true,
-      R.QueryFilterFlags.ONLY_FIXED,
+      engine.QueryFilterFlags.ONLY_FIXED,
       groups(rolling, obstacle),
     )
     return hit ? Math.max(0.75, hit.timeOfImpact - 0.27) : Infinity

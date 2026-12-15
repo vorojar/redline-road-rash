@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu'
 import { painted } from './paint'
+import { compact } from './profile'
 
+const suitWidth = (index: number) => (compact ? 512 : index ? 1024 : 2048)
 const teams = ['REDLINE', 'STRADA', 'CORSA', 'ALPINA']
 const ink = '#10151f',
   milk = '#fff3dc',
@@ -59,7 +61,8 @@ function crest(g: Pen, x: number, y: number, scale: number) {
 
 export function helmetFinish(tint: T.Color, number: string, index: number) {
   const red = '#' + tint.getHexString()
-  const map = painted(index ? 1024 : 2048, index ? 512 : 1024, (g) => {
+  const width = suitWidth(index)
+  const map = painted(width, width / 2, (g) => {
     g.scale(g.canvas.width / 1200, g.canvas.height / 600)
     const { polygon, print } = drawing(g)
     g.fillStyle = index === 3 ? ink : red
@@ -108,7 +111,8 @@ export function helmetFinish(tint: T.Color, number: string, index: number) {
 
 export function teamJacket(tint: T.Color, number: string, index: number, grain: T.Texture) {
   const color = '#' + tint.getHexString()
-  const map = painted(index ? 1024 : 2048, index ? 512 : 1024, (g) => {
+  const width = suitWidth(index)
+  const map = painted(width, width / 2, (g) => {
     g.scale(g.canvas.width / 1200, g.canvas.height / 600)
     const { polygon, seam, print } = drawing(g)
     const main = [ink, color, '#452f20', milk][index]

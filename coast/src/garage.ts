@@ -4,8 +4,7 @@ import { pilots, machines, entry } from './lineup'
 import { leathers, signature } from './coachwork'
 import { pose as samplePose, bend } from './motion'
 import * as T from 'three/webgpu'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import type { Assets } from './assets'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mix, texture, vec3 } from 'three/tsl'
 import { helmetFinish } from './racewear'
@@ -211,15 +210,12 @@ function outfit(root: T.Object3D, tint: T.Color, team?: { index: number; number:
   })
 }
 
-export async function garage(scene: T.Scene, reduced: boolean) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const [person, sedan, ...motors] = await Promise.all(
-    ['rider', 'sedan', ...machines.map((m) => m.asset)].map(
-      async (asset) =>
-        (await loader.loadAsync('./art/' + asset + (asset === 'rider' ? '.glb?v=7' : '.glb?v=5')))
-          .scene,
-    ),
-  )
+export async function garage(scene: T.Scene, reduced: boolean, assets: Assets, low: boolean) {
+  const [person, first] = await Promise.all([
+    assets.model('rider'),
+    assets.model(machines[0].asset),
+  ])
+  const motors = [first]
   function group(parent: T.Object3D) {
     const root = new T.Group()
     parent.add(root)
@@ -230,9 +226,10 @@ export async function garage(scene: T.Scene, reduced: boolean) {
   scene.add(bounceLight)
   const colours = [...pilots.map((p) => p.tint), 0x4ea75d, 0xa880ff, 0x3353ce, 0xc53270]
   const numbers = [...pilots.map((p) => p.number), '24', '53', '68', '94']
-  // Prebuild both pools once. Selecting a model trades it with a rival,
-  // keeping unique liveries without allocating textures on each click.
-  const suits = colours.map((color, i) => {
+  // Start with the player's bike. A rider chosen during the background load
+  // is built on demand and reused when the rest of the grid arrives.
+  function suit(i: number) {
+    const color = colours[i]
     const rider = clone(person),
       index = i % 4,
       tint = new T.Color(color)
@@ -241,8 +238,13 @@ export async function garage(scene: T.Scene, reduced: boolean) {
     leathers(rider, tint, numbers[i], index)
     const wind = signature(rider, index, tint)
     return { rider, pose, wind }
-  })
-  const fleet = colours.map((color, i) => {
+  }
+  const suits = [suit(0)]
+  function pilot(i: number) {
+    return (suits[i] ??= suit(i))
+  }
+  function makeBike(i: number) {
+    const color = colours[i]
     const model = i % 3,
       bike = motors[model].clone(),
       tint = new T.Color(color)
@@ -250,7 +252,8 @@ export async function garage(scene: T.Scene, reduced: boolean) {
     const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
     const lamps = custom(bike, wheels, tint, numbers[i], model)
     return { bike, wheels, lamps }
-  })
+  }
+  const fleet = [makeBike(0)]
   const riders = colours.map((color, i) => {
     const root = group(scene),
       body = group(root),
@@ -304,7 +307,7 @@ export async function garage(scene: T.Scene, reduced: boolean) {
       const fall = b.fall
       doll.visible = root.visible && !!fall
       if (!root.visible) return
-      distant.visible = i > 0 && !fall && Math.abs(b.s - r.you.s) > 50
+      distant.visible = i > 0 && !fall && Math.abs(b.s - r.you.s) > (low ? 30 : 50)
       body.visible = !distant.visible
       if (distant.visible) {
         root.position.copy(at(b.s, b.x))
@@ -312,7 +315,7 @@ export async function garage(scene: T.Scene, reduced: boolean) {
         return
       }
       const { bike, wheels, lamps } = fleet[entry(i, r.you.model)]
-      const { rider, pose, wind } = suits[entry(i, r.you.pilot)]
+      const { rider, pose, wind } = pilot(entry(i, r.you.pilot))
       if (bike.parent !== body) body.add(bike)
       if (fall && rider.parent !== doll) doll.add(rider)
       if (!fall && rider.parent !== body) body.add(rider)
@@ -389,37 +392,53 @@ export async function garage(scene: T.Scene, reduced: boolean) {
       showGear(b, r, sample)
     }
   })
-  const cars = ['#0f2531', '#84351f', '#999899'].map((color, id) => {
-    const root = group(scene)
-    root.add(sedan.clone())
-    outfit(root, new T.Color(color))
-    trimCar(root, id)
-    const ao = decal(root, shadow, 3.6, 6, 0.95)
-    ao.position.y = 0.032
-    for (const side of [-1, 1]) {
-      decal(root, yellowLight, 2.36, 6, 0.18 * spill, true).position.set(0.61 * side, 0.046, -3.8)
-      light(root, yellowLight, 1.55, 0.58, 1.12).position.set(0.61 * side, 0.79, -2.15)
-      light(root, redLight, 0.65, 0.32, 1.34).position.set(0.64 * side, 0.79, 2.15)
-      decal(root, redLight, 0.76, 2.3, 0.38 * spill, true).position.set(0.64 * side, 0.034, 2.38)
+  function traffic(sedan: T.Group) {
+    return ['#0f2531', '#84351f', '#999899'].map((color, id) => {
+      const root = group(scene)
+      root.add(sedan.clone())
+      outfit(root, new T.Color(color))
+      trimCar(root, id)
+      const ao = decal(root, shadow, 3.6, 6, 0.95)
+      ao.position.y = 0.032
+      for (const side of [-1, 1]) {
+        decal(root, yellowLight, 2.36, 6, 0.18 * spill, true).position.set(0.61 * side, 0.046, -3.8)
+        light(root, yellowLight, 1.55, 0.58, 1.12).position.set(0.61 * side, 0.79, -2.15)
+        light(root, redLight, 0.65, 0.32, 1.34).position.set(0.64 * side, 0.79, 2.15)
+        decal(root, redLight, 0.76, 2.3, 0.38 * spill, true).position.set(0.64 * side, 0.034, 2.38)
+      }
+      return (s: number, x: number, reverse: boolean, yaw: number) => {
+        root.visible = s > -12 && s < LENGTH + 110
+        if (!root.visible) return
+        root.position.copy(at(s, x, -0.026))
+        root.rotation.set(
+          Math.atan(grade(s)) * (reverse ? -1 : 1),
+          -heading(s) - yaw + (reverse ? Math.PI : 0),
+          0,
+          'YXZ',
+        )
+      }
+    })
+  }
+  let cars: ReturnType<typeof traffic> = []
+  async function prepare() {
+    const [sedan, ...others] = await Promise.all([
+      assets.model('sedan'),
+      ...machines.slice(1).map((m) => assets.model(m.asset)),
+    ])
+    motors.push(...others)
+    for (let i = 1; i < colours.length; i++) {
+      if (low && i % 2 === 1) await new Promise(requestAnimationFrame)
+      pilot(i)
+      fleet.push(makeBike(i))
     }
-    return (s: number, x: number, reverse: boolean, yaw: number) => {
-      root.visible = s > -12 && s < LENGTH + 110
-      if (!root.visible) return
-      root.position.copy(at(s, x, -0.026))
-      root.rotation.set(
-        Math.atan(grade(s)) * (reverse ? -1 : 1),
-        -heading(s) - yaw + (reverse ? Math.PI : 0),
-        0,
-        'YXZ',
-      )
-    }
-  })
+    cars = traffic(sedan)
+  }
   let selected = -1
-  return (race: RaceView) => {
+  function draw(race: RaceView) {
     const p = race.you
     const key = p.pilot * machines.length + p.model
     if (selected !== key) {
-      for (const { rider } of suits) rider.removeFromParent()
+      suits.forEach(({ rider }) => rider.removeFromParent())
       for (const { bike } of fleet) bike.removeFromParent()
       selected = key
     }
@@ -428,6 +447,10 @@ export async function garage(scene: T.Scene, reduced: boolean) {
     )
     riders[0](race.you, race)
     race.pack.forEach((b, i) => riders[i + 1](b, race))
-    race.cars.forEach((c, i) => cars[i](c.s, c.x, c.reverse ?? c.v < 0, c.yaw ?? 0))
+    cars.forEach((car, i) => {
+      const c = race.cars[i]
+      car(c.s, c.x, c.reverse ?? c.v < 0, c.yaw ?? 0)
+    })
   }
+  return { draw, prepare }
 }
