@@ -12,10 +12,9 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-Db0lWfPA.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-BIDWTpu0.js">
-    <link rel="modulepreload" crossorigin href="./assets/rapier-OnF19VgH.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DQ5c6M_-.css">
+    <script type="module" crossorigin src="./assets/index-CIVCBlJi.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-DrFrlKpH.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BzLu_2DB.css">
   </head>
   <body data-phase="loading">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -89,7 +88,8 @@
     <main>
       <div id="load">
         <b>REDLINE</b><span id="loadText">Loading track</span>
-        <div class="loader"></div>
+        <div class="loader"><i id="progress"></i></div>
+        <button id="retry" hidden>Retry</button>
       </div>
       <section id="intro">
         <h1><i></i>REDLINE</h1>
@@ -279,5 +279,15 @@
     </div>
     <div id="rotate">Rotate your device to landscape</div>
     <div id="stats" hidden></div>
+    <script>
+      // Covers a failed module download before the game can display errors.
+      const retry = document.getElementById('retry')
+      retry.onclick = () => location.reload()
+      function showRetry() {
+        if (document.body.dataset.phase === 'loading') retry.hidden = false
+      }
+      window.addEventListener('error', showRetry)
+      setTimeout(showRetry, 15000)
+    </script>
   </body>
 </html>
