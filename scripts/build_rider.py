@@ -14,6 +14,12 @@ for side,x in [('L',-.21),('R',.21)]:
  bones['upper_arm_'+side]=((x,0,1.47),(x*1.14,0,1.16));bones['forearm_'+side]=((x*1.14,0,1.16),(x*1.2,0,.88));bones['thigh_'+side]=((-.13 if side=='L' else .13,0,.98),(-.1404 if side=='L' else .1404,0,.55));bones['shin_'+side]=((-.1404 if side=='L' else .1404,0,.55),(-.1456 if side=='L' else .1456,0,.13))
 for side in ['L','R']:
  for prefix in ['wrist_','wrist_mid_']:bones[prefix+side]=bones['forearm_'+side]
+# Shared rest axes for lower back, rib cage and shoulder girdle allow a
+# continuously weighted twist without detaching the race suit at the belt.
+bones['lumbar']=bones['spine']
+bones['thorax']=bones['spine']
+for side,x in [('L',-.1456),('R',.1456)]:
+ bones['boot_'+side]=((x,0,.13),(x,0,.33))
 bpy.ops.object.armature_add();rig=bpy.context.object;rig.name='RiderRig';bpy.ops.object.mode_set(mode='EDIT');rig.data.edit_bones.remove(rig.data.edit_bones[0]);root=rig.data.edit_bones.new('root');root.head=(0,0,0);root.tail=(0,0,.2)
 for name,(a,b) in bones.items():
  eb=rig.data.edit_bones.new(name);eb.head=a;eb.tail=b;eb.parent=root
@@ -59,6 +65,19 @@ for obj in helmet_objects:
   shell=mat('Racing helmet',(.8,.8,.8),.14,.28)
   texture=shell.node_tree.nodes.new('ShaderNodeTexImage');texture.image=image
   shell.node_tree.links.new(texture.outputs['Color'],shell.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
+  # Cylindrical paint space in helmet coordinates. Split only the seam
+  # beneath the visor to preserve continuous graphics across the rear.
+  paint_uv=obj.data.uv_layers.new(name='RacePaint')
+  for poly in obj.data.polygons:
+   ring=[]
+   for loop in poly.loop_indices:
+    x,y,z=obj.data.vertices[obj.data.loops[loop].vertex_index].co
+    ring.append((loop,.5+math.atan2(x,.01-y)/math.tau,(z-1.582)/.268))
+   wrap=max(p[1] for p in ring)-min(p[1] for p in ring)>.5
+   for loop,u,v in ring:paint_uv.data[loop].uv=(u+1 if wrap and u<.5 else u,v)
+  obj.data.uv_layers.active=paint_uv
+  for layer in list(obj.data.uv_layers):
+   if layer.name!='RacePaint':obj.data.uv_layers.remove(layer)
   obj.data.materials.clear();obj.data.materials.append(shell);obj.name='Full face helmet shell'
  elif material.name=='interieur':
   obj.data.materials.clear();obj.data.materials.append(black);obj.name='Full face helmet liner'
@@ -119,10 +138,10 @@ for side,sign in [('L',-1),('R',1)]:
 # Structured motorcycle boots cover the anatomical ankles with a toe box and cuff.
 for side in ['L','R']:
  x=-.1456 if side=='L' else .1456
- name='shin_'+side
+ name='boot_'+side
  boot=body_form('Racing boot '+side,[(-.09,.045,.045,.095),(-.035,.074,.067,.108),(.055,.077,.061,.100),(.155,.073,.042,.080),(.225,.045,.032,.073)],seat)
  boot.location.x=x;bind(boot,name)
- loft('Boot cuff '+side,[(.14,.074,.083,0),(.20,.071,.078,0),(.28,.065,.068,0),(.32,.055,.057,0)],black,name,Vector((x,0,0)))
+ loft('Boot cuff '+side,[(.14,.074,.083,0),(.20,.071,.078,0),(.28,.065,.068,0),(.32,.055,.057,0)],black,'shin_'+side,Vector((x,0,0)))
  bind(cube('Boot sole '+side,(x,.06,.039),(.15,.30,.022),black,.012),name)
  # Layered sole, heel cup and separate straps instead of a rectangular sole.
  for i in range(3):

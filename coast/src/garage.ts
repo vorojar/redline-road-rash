@@ -4,11 +4,12 @@ import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { mix, texture, vec3, positionGeometry, smoothstep } from 'three/tsl'
+import { mix, texture, vec3 } from 'three/tsl'
+import { helmetFinish } from './racewear'
 import { rideHeight } from './contact'
 import { at, grade, heading, elevation } from './road'
 import { clamp, type Bike, type Sprint } from './race'
-import { painted, decal, light, shadow, redLight, yellowLight } from './paint'
+import { decal, light, shadow, redLight, yellowLight } from './paint'
 
 import { custom, trimCar } from './custom'
 import type { Tumble } from './tumble'
@@ -40,6 +41,25 @@ function poseRig(rider: T.Object3D) {
       .position.clone()
       .normalize(),
   )
+  // A bowed centreline handles the forward tuck; each section twists at
+  // its own rate. The shoulders turn first, the belt follows the pelvis.
+  function back(base: T.Vector3, top: T.Vector3, twist: number, arch: number) {
+    const line = top.clone().sub(base)
+    const bow = new V(0, 0, arch).projectOnPlane(line)
+    for (const [bone, t, turn] of [
+      ['lumbar', 0, 0.24],
+      ['thorax', 0.54, 0.66],
+      ['spine', 1, 1],
+    ] as const) {
+      const tangent = line.clone().addScaledVector(bow, 4 * (1 - 2 * t))
+      const pivot = base
+        .clone()
+        .addScaledVector(line, t)
+        .addScaledVector(bow, 4 * t * (1 - t))
+      const start = pivot.addScaledVector(tangent, -t)
+      set(bone, start, start.clone().add(tangent), 0.46, twist * turn)
+    }
+  }
   // Map the separated rider's constrained joints back to the actual skinned mesh.
   function airborne(f: Tumble) {
     const local = f.joints.map(({ pos: v }) => v.clone().sub(at(f.riderS, f.riderX)))
@@ -49,7 +69,7 @@ function poseRig(rider: T.Object3D) {
     const ref = new V(1, 0, 0).applyQuaternion(q.setFromUnitVectors(up, line))
     const twist = Math.atan2(line.dot(ref.clone().cross(width)), ref.dot(width))
     set('hips', hips, hips.clone().addScaledVector(line, 0.15), 0.15, twist)
-    set('spine', hips.clone().addScaledVector(line, 0.085), top, 0.46, twist)
+    back(hips.clone().addScaledVector(line, 0.085), top, twist, 0)
     const axis = head.clone().sub(top).normalize()
     set(
       'head',
@@ -65,6 +85,14 @@ function poseRig(rider: T.Object3D) {
         set(name + k, local[i + 1], local[i + 2], 0.281)
       set('thigh_' + k, local[i + 3], local[i + 4], 0.43)
       set('shin_' + k, local[i + 4], local[i + 5], 0.42)
+      const foot = local[i + 5]
+      set(
+        'boot_' + k,
+        foot,
+        foot.clone().add(local[i + 4].clone().sub(foot).setLength(0.2)),
+        0.2,
+        twist,
+      )
     }
   }
   return (b: Bike, time: number, finishing: boolean) => {
@@ -84,7 +112,12 @@ function poseRig(rider: T.Object3D) {
     } = samplePose(b, time, finishing)
     const pelvis = up.clone().lerp(shoulder.clone().sub(hip).normalize(), 0.33).normalize()
     set('hips', hip, hip.clone().addScaledVector(pelvis, 0.15), 0.15, twist * 0.23)
-    set('spine', hip.clone().add(new V(0, 0.06, -0.04)), shoulder, 0.46, twist)
+    back(
+      hip.clone().add(new V(0, 0.06, -0.04)),
+      shoulder,
+      twist,
+      0.019 + 0.012 * b.posture.crouch + 0.016 * extension,
+    )
     set('head', neck, head, 0.37, look)
     for (const k of [-1, 1]) {
       const side = k < 0 ? 'L' : 'R'
@@ -106,11 +139,17 @@ function poseRig(rider: T.Object3D) {
       const knee = bend(thigh, foot, 0.43, 0.42, kneePole)
       set('thigh_' + side, thigh, knee, 0.43)
       set('shin_' + side, knee, foot, 0.42)
+      const kick = b.kick && k === b.side ? extension : 0
+      const plant = k < 0 ? b.posture.foot : b.posture.back
+      const sole = new V(-k * (kick * 0.85 + 0.065), 1, -0.21 * (1 - plant))
+        .normalize()
+        .multiplyScalar(0.2)
+      set('boot_' + side, foot, foot.clone().add(sole), 0.2, -k * (0.1 + kick * 0.52))
     }
   }
 }
 
-function outfit(root: T.Object3D, tint: T.Color) {
+function outfit(root: T.Object3D, tint: T.Color, team?: { index: number; number: string }) {
   root.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
     o.castShadow = true
@@ -127,24 +166,18 @@ function outfit(root: T.Object3D, tint: T.Color) {
       suit.normalScale.setScalar(1.48)
       suit.metalness = 0.09
       o.material = suit
-    } else if (m.name === 'Racing helmet') {
-      const helmet = new T.MeshStandardNodeMaterial()
-      const center = positionGeometry.x.add(positionGeometry.z.mul(0.12)).abs()
-      const stripe = smoothstep(0.105, 0.122, center).sub(smoothstep(0.235, 0.25, center))
-      const pinstripe = smoothstep(0.29, 0.3, center).sub(smoothstep(0.335, 0.345, center))
-      const shell = texture(m.map!)
-        .r.mul(0.38)
-        .add(0.55)
-        .mul(vec3(tint.r, tint.g, tint.b))
-      helmet.colorNode = mix(
-        mix(shell, vec3(0.013, 0.015, 0.02), stripe),
-        vec3(0.93, 0.85, 0.64),
-        pinstripe,
-      )
-      helmet.side = m.side
-      helmet.metalness = 0.32
-      helmet.roughness = 0.18
-      o.material = helmet
+    } else if (m.name === 'Racing helmet' && team) {
+      o.material = helmetFinish(tint, team.number, team.index)
+    } else if (m.name === 'Helmet mirror visor') {
+      o.material = new T.MeshPhysicalMaterial({
+        color: 0x374963,
+        metalness: 0.78,
+        roughness: 0.1,
+        clearcoat: 1,
+        iridescence: 0.51,
+        iridescenceIOR: 1.48,
+        envMapIntensity: 2.1,
+      })
     } else if (m.name === 'StreetPaint' || m.name === 'Paint') {
       const paint = new T.MeshPhysicalMaterial()
       T.MeshStandardMaterial.prototype.copy.call(paint, m)
@@ -178,7 +211,9 @@ export async function garage(scene: T.Scene) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [person, motor, sedan] = await Promise.all(
     ['rider', 'ratchet', 'sedan'].map(
-      async (asset) => (await loader.loadAsync('./art/' + asset + '.glb?v=5')).scene,
+      async (asset) =>
+        (await loader.loadAsync('./art/' + asset + (asset === 'rider' ? '.glb?v=6' : '.glb?v=5')))
+          .scene,
     ),
   )
   function group(parent: T.Object3D) {
@@ -186,6 +221,9 @@ export async function garage(scene: T.Scene) {
     parent.add(root)
     return root
   }
+  // Soft sky bounce grazing the leather and the alloy on the shaded side.
+  const bounceLight = new T.PointLight(0xb5d7ff, 3.2, 4.5, 2)
+  scene.add(bounceLight)
   const riders = ['#f33916', '#26a2c7', '#ffcc4a', '#dee3da'].map((color, i) => {
     const root = group(scene),
       body = group(root),
@@ -197,7 +235,7 @@ export async function garage(scene: T.Scene) {
     const pose = poseRig(rider)
     body.add(bike, rider)
     const number = ['07', '19', '42', '86'][i]
-    outfit(body, new T.Color(color))
+    outfit(body, new T.Color(color), { number, index: i })
     leathers(rider, new T.Color(color), number, i)
     const wheels = ['WheelFront', 'WheelRear'].map((k) => bike.getObjectByName(k)!)
     const lamps = custom(body, wheels, new T.Color(color), number)
@@ -316,6 +354,10 @@ export async function garage(scene: T.Scene) {
     }
   })
   return (race: Sprint) => {
+    const p = race.you
+    bounceLight.position.copy(
+      at((p.fall?.s ?? p.s) + race.coast - 1.48, (p.fall?.x ?? p.x) - 1.43, 2.35),
+    )
     riders[0](race.you, race)
     race.pack.forEach((b, i) => riders[i + 1](b, race))
     race.cars.forEach((c, i) => cars[i](c.s, c.x, c.reverse ?? c.v < 0, c.yaw ?? 0))

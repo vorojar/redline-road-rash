@@ -194,6 +194,17 @@ for polygon in mesh.polygons:
    if c[1]<.5:c[1]+=1
  for loop,u,v in coords:uv.data[loop].uv=(u*2 if is_limb else u,v)
  polygon.use_smooth=True
+# The three back influences rotate independently around the same rest axis.
+# Blend up from the pelvis, leaving the collar attached to the shoulder frame.
+for v in mesh.vertices:
+ w=weights[used[v.index]]
+ value=w.get('spine',0)
+ if value:
+  waist=smooth_range(1.09,1.34,v.co.z)
+  chest=smooth_range(1.34,1.50,v.co.z)
+  w['lumbar']=value*(1-waist)
+  w['thorax']=value*(waist-chest)
+  w['spine']=value*chest
 for key in bones:
  vg=body.vertex_groups.new(name=key)
  for local_index,source_index in enumerate(used):

@@ -1,3 +1,4 @@
+import { teamJacket, fitBack, legPanels } from './racewear'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { painted } from './paint'
@@ -334,11 +335,11 @@ grain.colorSpace = T.NoColorSpace
 grain.wrapS = grain.wrapT = T.RepeatWrapping
 grain.repeat.set(4, 2)
 
-function livery(tint: T.Color, number: string, index: number, sleeve = false) {
+function armPanels(tint: T.Color) {
   const color = '#' + tint.getHexString(),
     ink = '#101520',
     cream = '#fff2d6'
-  const map = painted(sleeve ? 512 : 2048, sleeve ? 512 : 1024, (g) => {
+  const map = painted(512, 512, (g) => {
     g.scale(g.canvas.width / 1200, g.canvas.height / 600)
     const poly = (fill: string, ...points: number[]) => {
       g.fillStyle = fill
@@ -366,82 +367,18 @@ function livery(tint: T.Color, number: string, index: number, sleeve = false) {
     }
     g.fillStyle = ink
     g.fillRect(0, 0, 1200, 600)
-    if (sleeve) {
-      g.fillStyle = color
-      g.fillRect(0, 0, 1200, 218)
-      for (let i = 0; i < 2; i++) {
-        const x = i * 600
-        poly(cream, x, 194, x + 600, 194, x + 496, 354, x + 160, 305)
-        poly(color, x + 150, 284, x + 515, 323, x + 453, 390, x + 225, 347)
-        seam(x, 199, x + 170, 306, x + 498, 359, x + 600, 196)
-        for (let j = 0; j < 6; j++) {
-          g.fillStyle = '#333641'
-          g.fillRect(x + 72, 435 + j * 18, 456, 9)
-        }
+
+    g.fillStyle = color
+    g.fillRect(0, 0, 1200, 218)
+    for (let i = 0; i < 2; i++) {
+      const x = i * 600
+      poly(cream, x, 194, x + 600, 194, x + 496, 354, x + 160, 305)
+      poly(color, x + 150, 284, x + 515, 323, x + 453, 390, x + 225, 347)
+      seam(x, 199, x + 170, 306, x + 498, 359, x + 600, 196)
+      for (let j = 0; j < 6; j++) {
+        g.fillStyle = '#333641'
+        g.fillRect(x + 72, 435 + j * 18, 456, 9)
       }
-    } else {
-      const main = [color, ink, color, cream][index]
-      g.fillStyle = main
-      g.fillRect(0, 0, 1200, 520)
-      for (const side of [-1, 1]) {
-        g.save()
-        g.translate(600, 0)
-        g.scale(side, 1)
-        poly(ink, 0, 546, 83, 474, 167, 361, 223, 208, 349, 169, 428, 565, 0, 563)
-        poly(index === 1 ? color : cream, 0, 210, 203, 104, 320, 143, 241, 182, 59, 303, 0, 307)
-        poly(index === 3 ? ink : color, 42, 242, 241, 131, 308, 142, 199, 190, 97, 282)
-        poly(ink, 0, 151, 102, 172, 134, 342, 65, 465, 0, 479)
-        seam(0, 136, 90, 155, 183, 85, 291, 94)
-        seam(70, 465, 142, 386, 174, 308, 234, 251)
-        for (let j = 0; j < 6; j++) {
-          const y = 493 + j * 12
-          poly('#353640', 8, y - 9, 150, y - 25, 203, y - 37, 203, y - 32, 150, y - 19, 8, y - 4)
-        }
-        if (index === 1) poly(color, 82, 373, 193, 164, 159, 292, 222, 239, 124, 422, 150, 317)
-        if (index === 2)
-          for (let j = 0; j < 3; j++)
-            poly(
-              ink,
-              134 + j * 31,
-              199 - j * 16,
-              154 + j * 31,
-              190 - j * 16,
-              137 + j * 31,
-              252 - j * 16,
-              117 + j * 31,
-              262 - j * 16,
-            )
-        if (index === 3)
-          for (let i = 0; i < 7; i++)
-            for (let j = 0; j < 3; j++)
-              if ((i + j) % 2 === 0) {
-                g.fillStyle = ink
-                g.fillRect(104 + i * 18, 109 + j * 18 - i * 6, 19, 19)
-              }
-        g.restore()
-      }
-      g.textAlign = 'center'
-      g.fillStyle = ink
-      g.fillRect(523, 46, 154, 60)
-      g.font = 'italic 800 38px "Barlow Condensed",sans-serif'
-      g.fillStyle = cream
-      g.fillText(['REDLINE', 'STRADA', 'CORSA', 'ALPINA'][index], 600, 89, 138)
-      g.save()
-      g.translate(600, 333)
-      g.transform(1, -0.09, -0.04, 1, 0, 0)
-      g.font = 'italic 800 278px "Barlow Condensed",sans-serif'
-      g.lineWidth = 16
-      g.strokeStyle = ink
-      g.strokeText(number, 0, 65, 197)
-      g.fillStyle = cream
-      g.fillText(number, 0, 65, 197)
-      g.fillStyle = color
-      g.fillRect(-67, 86, 144, 6)
-      g.restore()
-      seam(0, 555, 1200, 555)
-      g.fillStyle = cream
-      g.font = 'italic 800 23px "Barlow Condensed",sans-serif'
-      g.fillText('C O S T A    R O S S A', 600, 542, 176)
     }
     const shade = g.createLinearGradient(0, 0, 0, 600)
     shade.addColorStop(0, '#08090c80')
@@ -465,6 +402,7 @@ function livery(tint: T.Color, number: string, index: number, sleeve = false) {
 export function leathers(rider: T.Object3D, tint: T.Color, number: string, index: number) {
   const joint = (name: string) => rider.getObjectByName(name)!
   const spine = joint('spine'),
+    waist = joint('lumbar'),
     head = joint('head')
   const paint = lacquer(tint)
   const width = [1.04, 0.94, 1.13, 0.99][index]
@@ -484,10 +422,32 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
       [0.46, 0.151, 0.111],
       [0.478, 0.102, 0.088],
     ],
-    0.0039,
+    0.0021,
   )
   jacket.scale(width, 1, 1)
-  batch(spine, livery(tint, number, index), jacket)
+  // The race hump, scapular pads and waist gathering share the base fabric.
+  // Shape the garment in rest space so each feature deforms with the spine.
+  const pos = jacket.getAttribute('position'),
+    uv = jacket.getAttribute('uv')
+  const smooth = T.MathUtils.smoothstep
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i),
+      x = pos.getX(i),
+      z = pos.getZ(i)
+    const a = Math.abs(x)
+    const back = smooth(z, 0, 0.09)
+    const hump = 0.048 * Math.exp(-((x / 0.091) ** 2 + ((y - 0.377) / 0.093) ** 2))
+    const pad = 0.016 * Math.exp(-(((a - 0.129) / 0.056) ** 2 + ((y - 0.33) / 0.063) ** 2))
+    const wrinkle =
+      0.0045 *
+      sin(144 * y + 24 * a + Math.sin(x * 23)) *
+      smooth(y, 0.018, 0.074) *
+      (1 - smooth(y, 0.09, 0.225))
+    pos.setZ(i, z + back * (hump + pad + wrinkle + 0.006))
+    uv.setY(i, (y + 0.043) / 0.521)
+  }
+  jacket.computeVertexNormals()
+  fitBack(rider, teamJacket(tint, number, index, grain), jacket)
   batch(
     spine,
     foam,
@@ -500,6 +460,10 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
       ],
       0.001,
     ),
+  )
+  batch(
+    waist,
+    foam,
     garment(
       [
         [-0.027, 0.176, 0.135],
@@ -520,6 +484,10 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
       ],
       0,
     ),
+  )
+  batch(
+    waist,
+    paint,
     garment(
       [
         [0.001, 0.185, 0.144],
@@ -528,19 +496,15 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
       0,
     ).scale(width, 1, 1),
   )
-  const sleeve = livery(tint, number, index, true)
+  const sleeve = armPanels(tint)
   const leather = new T.MeshStandardMaterial({
     color: 0x202430,
     roughness: 0.62,
     bumpMap: grain,
     bumpScale: 0.0006,
   })
-  const pants = new T.MeshStandardMaterial({
-    color: [0x242331, 0x112b39, 0x29272b, 0x363a41][index],
-    roughness: 0.56,
-    bumpMap: grain,
-    bumpScale: 0.0007,
-  })
+  const pants = legPanels(tint, index, grain)
+  const bootShell = legPanels(tint, index, grain, true)
   const rim: T.BufferGeometry[] = [],
     vent: T.BufferGeometry[] = []
   for (const k of [-1, 1]) {
@@ -708,7 +672,7 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
     )
     batch(
       shin,
-      leather,
+      bootShell,
       garment(
         [
           [0.111, 0.081, 0.085],
@@ -734,6 +698,45 @@ export function leathers(rider: T.Object3D, tint: T.Color, number: string, index
       ),
       strut([k * 0.066, 0.401, 0], [k * 0.075, 0.401, 0], 0.026),
     )
+    const boot = joint('boot_' + side)
+    // The articulated heel stays planted independently of the knee angle.
+    batch(
+      boot,
+      carbon,
+      garment(
+        [
+          [-0.096, 0.064, 0.06, 0.019],
+          [-0.081, 0.078, 0.07, 0.017],
+          [-0.052, 0.08, 0.07, 0.019],
+          [-0.013, 0.073, 0.068, 0.016],
+          [0.023, 0.061, 0.056, 0.009],
+        ],
+        0.0008,
+      ),
+    )
+    batch(
+      boot,
+      paint,
+      bead(
+        0.005,
+        [-0.074, -0.057, 0.042],
+        [-0.057, -0.046, 0.079],
+        [0, -0.037, 0.092],
+        [0.057, -0.046, 0.079],
+        [0.074, -0.057, 0.042],
+      ),
+    )
+    const ribs: T.BufferGeometry[] = []
+    for (let j = 0; j < 3; j++)
+      ribs.push(
+        bead(
+          0.003,
+          [-0.049, -0.063 - j * 0.009, 0.076],
+          [0, -0.056 - j * 0.009, 0.09],
+          [0.049, -0.063 - j * 0.009, 0.076],
+        ),
+      )
+    batch(boot, satin, ...ribs)
     rim.push(strut([k * 0.126, 0.165, -0.025], [k * 0.14, 0.165, -0.025], 0.022))
     vent.push(
       strut([k * 0.137, 0.165, -0.025], [k * 0.143, 0.165, -0.025], 0.014),

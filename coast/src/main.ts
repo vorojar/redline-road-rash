@@ -216,7 +216,8 @@ async function init() {
     target = new T.Vector3()
   let crashView = 0,
     viewYaw = 0,
-    boost = 0
+    boost = 0,
+    fightFocus = 0
   function draw(h: number) {
     const p = race.you,
       s = p.s + race.coast,
@@ -238,13 +239,16 @@ async function init() {
     const orbit = reduced ? 0 : 0.23 * Math.sin(t * 0.33)
     const side = (race.phase === 'finish' && x < 3.5) || x < -3.3 ? 1 : -1
     if (pre) {
+      fightFocus = 0
       eye.copy(at(s - 3.09, x + side * 1.31 + orbit, 0.88))
       target.copy(at(s + 0.03, x, 0.865))
       camera.fov = 42
       viewYaw = heading(s)
     } else {
       const speed = Math.abs(p.v)
-      const distance = 4.34 + speed * 0.014 + boost * 0.23
+      const duel = !reduced && race.nearest && Math.abs(p.steer) < 0.35 ? 1 : 0
+      fightFocus = damp(fightFocus, duel, 5, h)
+      const distance = 4.34 + speed * 0.014 + boost * 0.23 - fightFocus * 0.47
       const slope = grade(s) * Math.cos(p.yaw)
       const focus = at(s, x, 0.97)
       eye
@@ -252,7 +256,7 @@ async function init() {
         .add(
           new T.Vector3(
             -Math.sin(viewYaw) * distance,
-            1.02 - distance * slope,
+            1.02 - fightFocus * 0.125 - distance * slope,
             Math.cos(viewYaw) * distance,
           ),
         )
@@ -309,6 +313,8 @@ async function init() {
         }
       }
     }
+    camera.position.copy(eye)
+    camera.lookAt(target)
     if (!reduced && race.phase === 'run') {
       const age = race.clock - race.impactAt
       const pulse = Math.max(0, 1 - age / 0.21) ** 2 * race.impactSide
@@ -317,8 +323,6 @@ async function init() {
       camera.fov -= Math.abs(pulse) * 3.35
     }
     camera.filmOffset = -35 * 0.18 * 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * glide
-    camera.position.copy(eye)
-    camera.lookAt(target)
     if (!pre && !reduced && !p.fall) camera.rotateZ(p.tilt * 0.095)
     camera.updateProjectionMatrix()
     flow.value = reduced || pre ? 0 : clamp((p.v - 8) * 0.00075, 0, 0.04) + boost * 0.015
