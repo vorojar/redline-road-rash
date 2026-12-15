@@ -6,6 +6,8 @@ import { gauges } from './hud'
 import { garage } from './garage'
 import { scenery } from './scenery'
 import { Inputs } from './input'
+import { resultFor, type Cup } from './results'
+import { podium } from './podium'
 import { Sound } from './audio'
 import { flock, impacts, trails, skidMarks } from './effects'
 
@@ -22,10 +24,12 @@ const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
 const assisted = !params.has('manual')
 document.body.classList.toggle('assisted', assisted)
 if (assisted) {
-  document.querySelector('.touchTip')!.textContent = '自动驾驶 · 左右换线 · 连按拳头出拳和侧踢'
-  $('padKeys').textContent = 'A 拳脚连击　LB 格挡　左摇杆 换线　RB 冲刺　LT 减速　Start 暂停'
-  document.querySelector('.route')!.lastChild!.textContent = '自动驾驶'
-  document.querySelector('[data-input="attack"]')!.setAttribute('aria-label', '拳脚连击')
+  document.querySelector('.touchTip')!.textContent =
+    'Steer to change lanes · Tap the fist twice to punch and kick'
+  $('padKeys').textContent =
+    'A Punch / Kick · LB Block · LS Change lanes · RB Boost · LT Brake · Start to pause'
+  document.querySelector('.route')!.lastChild!.textContent = 'Assisted'
+  document.querySelector('[data-input="attack"]')!.setAttribute('aria-label', 'Punch / Kick')
 }
 const audio = new Sound()
 let race = new Sprint(assisted),
@@ -79,7 +83,7 @@ $('sound').onclick = () => {
   $('sound')
     .querySelector('use')!
     .setAttribute('href', audio.enabled ? '#audio' : '#off')
-  $('sound').setAttribute('aria-label', audio.enabled ? '关闭声音' : '开启声音')
+  $('sound').setAttribute('aria-label', audio.enabled ? 'Mute sound' : 'Unmute sound')
 }
 if (!document.fullscreenEnabled) $('fullscreen').hidden = true
 else
@@ -99,14 +103,18 @@ function ui() {
     p = r.you
   if (document.body.dataset.phase !== r.phase) {
     document.body.dataset.phase = r.phase
+    delete document.body.dataset.cup
     if (r.phase === 'grid')
-      text('record', Number.isFinite(record) ? '个人最佳  ' + record.toFixed(3) + ' s' : '')
+      text('record', Number.isFinite(record) ? 'Personal best  ' + record.toFixed(3) + ' s' : '')
     if (r.phase === 'finish') {
-      text('result', r.place === 1 ? '冲刺冠军' : '第 ' + r.place + ' 名')
+      const result = resultFor(r.place)
+      if (result.cup) document.body.dataset.cup = result.cup
+      text('finishLabel', result.label)
+      text('result', result.title)
       text('finalTime', r.time.toFixed(3) + ' s')
       text('peak', Math.round(peak * 3.6) + ' km/h')
       text('hits', String(r.hits))
-      text('report', '格挡 ' + r.blocks + '　 击倒 ' + r.knockouts + '　 摔车 ' + r.falls)
+      text('report', `Blocks ${r.blocks}   ·   KOs ${r.knockouts}   ·   Crashes ${r.falls}`)
       if (r.time < record) {
         record = r.time
         if (!practice)
@@ -138,8 +146,8 @@ function ui() {
         ? r.note
         : !assisted && p.v === 0 && r.phase === 'run' && !inputs.touch
           ? inputs.gamepad
-            ? '按住 RT 加速'
-            : '按住 W 或 ↑ 加速'
+            ? 'Hold RT to accelerate'
+            : 'Hold W or ↑ to accelerate'
           : '',
   )
   gauges(r, inputs)
@@ -147,7 +155,7 @@ function ui() {
 function problem(e: unknown) {
   console.error(e)
   document.body.dataset.phase = 'loading'
-  text('loadText', '载入失败，点击重试 · ' + (e instanceof Error ? e.message : String(e)))
+  text('loadText', 'Loading failed. Tap to retry · ' + (e instanceof Error ? e.message : String(e)))
   $('load').onclick = () => location.reload()
 }
 async function init() {
@@ -184,7 +192,7 @@ async function init() {
   window.addEventListener('resize', resize)
   await document.fonts.load('italic 800 40px "Barlow Condensed"')
   const [world, actors] = await Promise.all([scenery(scene, low), garage(scene)])
-  text('loadText', '正在预热引擎')
+  text('loadText', 'Warming up engines')
   const tracks = skidMarks(scene)
   const spray = trails(scene, low),
     sparks = impacts(scene),
@@ -220,7 +228,16 @@ async function init() {
     viewYaw = 0,
     boost = 0,
     fightFocus = 0
+  const ceremonies = new Map<Cup, ReturnType<typeof podium>>()
   function draw(h: number) {
+    if (race.phase === 'finish') {
+      const { cup } = resultFor(race.place)
+      if (cup) {
+        if (!ceremonies.has(cup)) ceremonies.set(cup, podium(cup, low, reduced))
+        ceremonies.get(cup)!(renderer, camera.aspect, race.roll)
+        return
+      }
+    }
     const p = race.you,
       s = p.s + race.coast,
       x = p.x,

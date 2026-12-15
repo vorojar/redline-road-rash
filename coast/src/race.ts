@@ -239,7 +239,7 @@ export class Sprint {
     }
   }
   impact({ b, kind: reason, side, hard, velocity, loss, point, traffic }: Hit) {
-    if (this.assisted && b === this.you && inPlay(b) && reason === '车手' && loss < 10) {
+    if (this.assisted && b === this.you && inPlay(b) && reason === 'Rider' && loss < 10) {
       if (b.stun <= 0) {
         b.shove = side * 2.3
         b.stun = 0.13
@@ -252,7 +252,7 @@ export class Sprint {
     b.stun = 0.52
     if (b === this.you) {
       this.hazard = ''
-      this.crashLabel = traffic ?? reason
+      this.crashLabel = traffic ?? (reason === 'Rider' ? 'Rider collision' : reason + ' impact')
       if (point) {
         const atHit = locate(point, b.s)
         this.sparks(atHit.s, atHit.x, point.y - elevation(atHit.s), side)
@@ -270,7 +270,7 @@ export class Sprint {
       this.flash = 0.36
       this.boosting = false
       if (!hard) {
-        this.notify(traffic ? '擦碰 · 减速' : reason)
+        this.notify(traffic ? 'Glancing hit · Speed lost' : this.crashLabel)
         this.events.push('crash')
       }
     }
@@ -341,7 +341,7 @@ export class Sprint {
     if (b === this.you) {
       this.brakeWarning = false
       this.events.push('wake')
-      this.notify('重新上路', 0.68)
+      this.notify('Back on track', 0.68)
     }
   }
   private drive(dt: number, c: Controls) {
@@ -448,9 +448,9 @@ export class Sprint {
       this.events.push(perfect ? 'parry' : 'block')
       if (target === this.you) {
         this.blocks++
-        this.notify(perfect ? '精准格挡 · 反击' : '格挡')
+        this.notify(perfect ? 'Perfect block · Counter now' : 'Block')
         if (perfect) this.fuel = Math.min(1, this.fuel + 0.18)
-      } else this.notify('对手格挡')
+      } else this.notify('Attack blocked')
       target.stamina = Math.max(0, target.stamina - 0.23)
       b.shove = -dir * (perfect ? 3.2 : 1.2)
       if (perfect) {
@@ -480,20 +480,20 @@ export class Sprint {
       this.combo = this.comboLife > 0 ? this.combo + 1 : 1
       this.comboLife = 1.45
       this.notify(
-        (counter ? '反击' : b.kick ? '侧踢' : '拳击') +
-          (this.combo > 1 ? ' · ' + this.combo + ' 连击' : '命中'),
+        (counter ? 'Counter' : b.kick ? 'Kick' : 'Punch') +
+          (this.combo > 1 ? ' · ' + this.combo + '-hit combo' : ' landed'),
       )
       this.shake = b.kick ? 0.75 : 0.54
     } else {
       this.flash = 0.38
-      this.notify('受到撞击')
+      this.notify('Hit taken')
     }
     if (target.balance === 0) {
-      if (target === this.you) this.crashLabel = this.lastContact = '失衡'
+      if (target === this.you) this.crashLabel = this.lastContact = 'Lost balance'
       this.crash(target, dir)
       if (b === this.you) {
         this.knockouts++
-        this.notify(counter ? '反击击倒' : '击倒对手')
+        this.notify(counter ? 'Counter KO' : 'Knockout')
       }
     }
     b.counter = 0
@@ -505,7 +505,7 @@ export class Sprint {
       const gap = Math.abs(car.x - b.x)
       if (old < car.s - car.v * STEP && b.s >= car.s && gap > 1.44 && gap < 2.35 && b.stun <= 0) {
         this.events.push('pass')
-        this.notify('擦身而过 · 补充冲刺')
+        this.notify('Near miss · Boost gained')
         this.fuel = Math.min(1, this.fuel + 0.14)
       }
     }
@@ -548,7 +548,7 @@ export class Sprint {
       this.rejoin(p, Math.max(0, Math.min(p.s - 3, this.distance - 3)))
       this.resets++
       p.v = 0
-      this.notify('车辆已复位')
+      this.notify('Bike reset')
     }
     this.lastReset = c.reset
     this.brakeWarning = this.bend?.slow === true
@@ -588,7 +588,7 @@ export class Sprint {
         b.stamina = Math.max(0, b.stamina - dt * 0.48)
         if (b.stamina === 0) {
           b.guardLock = 1.1
-          if (i === 0) this.notify('格挡耗尽', 0.58)
+          if (i === 0) this.notify('Guard broken', 0.58)
         }
       } else {
         if (b.guard) b.guardLock = Math.max(b.guardLock, 0.21)
@@ -613,7 +613,7 @@ export class Sprint {
     }
     for (const hit of hits) this.impact(hit)
     if (p.unstable > 0.46 && inPlay(p)) {
-      this.crashLabel = this.lastContact = '后轮失控'
+      this.crashLabel = this.lastContact = 'Rear slide'
       this.crash(p, -Math.sign(p.slip))
     }
     this.passCars(old)

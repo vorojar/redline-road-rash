@@ -47,8 +47,8 @@ test('attack alone selects a side and chains punches into kicks and knockouts', 
   )
 })
 for (const [steer, reason, carIndex] of [
-  [-1, '迎面相撞', 1],
-  [1, '追尾', 0],
+  [-1, 'Head-on collision', 1],
+  [1, 'Rear-end collision', 0],
 ]) {
   test('explicit steering overrides traffic assist: ' + reason, () => {
     const r = new Sprint(true, 200)
@@ -63,7 +63,7 @@ for (const [steer, reason, carIndex] of [
       }
       assert.equal(warning, true)
       assert.equal(r.crashLabel, reason)
-      assert.equal(r.lastContact, '车流')
+      assert.equal(r.lastContact, 'Traffic')
       assert.equal(r.impacts, 1)
       assert.equal(r.falls, 1)
       assert.equal(r.you.v, 0)
@@ -103,7 +103,7 @@ test('a side scrape slows and deflects the rider without a forced fall', () => {
   Object.assign(r.you, { s: 20, x: 2.05, v: 16 })
   try {
     for (let i = 0; i < 330 && !r.impacts; i++) r.tick(STEP, { ...control(), steer: 1 })
-    assert.equal(r.crashLabel, '侧面碰撞')
+    assert.equal(r.crashLabel, 'Side impact')
     assert.equal(r.impacts, 1)
     assert.ok(r.you.shove < 0 && r.you.v < 16 && r.you.v > 0)
     assert.equal(r.falls, 0)

@@ -1,32 +1,35 @@
-# REDLINE · 公路狂徒
+# REDLINE — Sunset Cape
 
-**[直接玩「落日海岬」](https://vorojar.github.io/redline-road-rash/)**
+**[Play in your browser](https://vorojar.github.io/redline-road-rash/)**
 
-沿海公路 3.6 公里公路赛。四名骑手、港区和海岸连续弯道、双向车流。默认自动起步、跟弯、弯前减速。松开方向时自动避让车流，贴近对手时自动调整间距。主动换线优先于避让，仍保留道路边缘保护。轻擦会被弹开并减速，重撞会摔车。看到来车提醒时尽早松开方向，距离太近可能来不及避开。
+Race three other riders along 3.6 km of coastal road. In Assisted mode, your bike accelerates and follows the bends automatically. Change lanes to pull alongside a rival, then punch or kick. Release the steering controls to let the bike dodge traffic. If you steer into an oncoming car or react too late, you can still crash.
 
-| 操作 | 键盘 | 标准手柄 | 手机或平板横屏 |
+Finish first for the gold cup or second for the silver cup. Each cup has its own confetti and music. Mute sound from the menu or results screen. With reduced motion enabled on your device, trophies stay still and confetti is off.
+
+## Controls
+
+| Action | Keyboard | Gamepad | Phone or tablet in landscape |
 | --- | --- | --- | --- |
-| 开始或再来一场 | Enter | Start | 点比赛按钮 |
-| 拳脚连击 | 空格或 J | A | 拳头 |
-| 格挡 | K 或 E | LB | 盾牌 |
-| 换线 | A / D 或 ← / → | 左摇杆或方向键 | 左侧按钮 |
-| 冲刺 | Shift | RB | 闪电 |
-| 减速 | S 或 ↓ | LT | 刹车 |
-| 暂停或继续 | Esc | Start 或 B | 右上角暂停 |
+| Start or race again | Enter | Start | Start Race or Race Again |
+| Punch or kick | Space or J | A | Fist |
+| Block | K or E | LB | Shield |
+| Change lanes | A / D or ← / → | Left stick or D-pad | Left and right arrows |
+| Boost | Shift | RB | Lightning bolt |
+| Brake | S or ↓ | LT | Brake |
+| Pause or resume | Esc | Start or B | Pause or Resume |
 
-## 跑法
+## Racing tips
 
-- 港区出弯后开放高速，六挡直道可超过 200 km/h。沿途经过八个街区、两座桥和两段临海石廊。引擎声跟随挡位、油门和相对车距变化。新版单独计时，保留旧版纪录。
+- After the harbor turns, sixth gear takes you past 200 km/h. Look for eight neighborhoods, two bridges and two coastal galleries. Engine sounds change with gear, throttle and the distance to other riders.
+- Your rider targets either side automatically. Release and press Attack again after a hit to follow up with a kick. Block during the last 0.24 seconds before a hit to counter. The cyan bar shows your guard stamina. The white bar shows your balance.
+- A glancing hit slows you down. A hard collision or loss of balance can knock you off the bike. You remount after 2.6 seconds.
+- [Manual mode](https://vorojar.github.io/redline-road-rash/?manual) lets you steer freely, reverse, drift and explore the marina. Assisted and Manual modes keep separate personal bests.
 
-- 左右两侧自动找目标。第一次命中后再按攻击，可以接侧踢。每次出手需要松开再按。红色提示出现时格挡，接触前 0.24 秒内挡住可以立即反击。青条是格挡耐力，白条是平衡值。
-- 轻擦自动修正。重撞或平衡耗尽仍会摔车，2.6 秒后在附近安全位置重新上路。
-- [手动驾驶](https://vorojar.github.io/redline-road-rash/?manual)保留自由转向、倒车、漂移和码头支路。两种模式分别记录最佳时间。
+Switching away from the game or rotating to portrait pauses the race. Press F to check the renderer, frame rate and resolution.
 
-切到后台或转到竖屏会暂停。按 F 可查看实际渲染后端、帧率和分辨率。
+## Local development
 
-## 本地开发
-
-新版在 `coast/`，使用 TypeScript、Three.js、Rapier 3D 和 Vite。优先使用 WebGPU，兼容 WebGL 2。建议使用 Node.js 22.13 以上版本。macOS 可以双击根目录的 `启动游戏.command`。也可以在仓库根目录执行以下命令。
+The game lives in `coast/` and uses TypeScript, Three.js, Rapier 3D and Vite. It prefers WebGPU and supports WebGL 2. Use Node.js 22.13 or later. On macOS, double-click the `.command` launcher at the repository root, or run the following commands.
 
 ```bash
 cd coast
@@ -34,18 +37,19 @@ npm ci
 npm run dev
 ```
 
-从根目录运行 `./scripts/verify.sh` 检查比赛规则、输入、类型和生产构建。发布目录为 `coast/dist/`，使用相对路径，部署到 GitHub Pages 的 `gh-pages` 根目录。预览构建可在 `coast/` 执行 `npm exec vite preview`。
+Run `./scripts/verify.sh` from the repository root to test the game, check types and build for production. Run `npm exec vite preview` from `coast/` to preview the build. Deploy the contents of `coast/dist/` to the root of the GitHub Pages branch `gh-pages` using relative paths.
 
-- `?test` 隔离个人最佳时间，`?test&touch` 模拟触控布局，`?test&gl` 强制测试 WebGL 2。
-- 比赛逻辑按 120 Hz 更新，计时按越线时刻插值。本版弯道和驾驶规则已变化，单独保存个人最佳时间，自动驾驶键名为 `redline.coast3600.auto`，手动驾驶键名为 `redline.coast3600.manual`。
-- [素材与许可](coast/public/coast-credits.html)记录了车手、车辆、路面、环境和声音的来源。
+- Use `?test` to avoid reading or writing personal bests. Add `&touch` to check the touch layout or `&gl` to force WebGL 2.
+- The simulation runs at 120 Hz and interpolates finish times at the line. This version keeps earlier records intact and uses `redline.coast3600.auto.v2` and `redline.coast3600.manual.v2` for the current course.
+- See [credits and licenses](coast/public/coast-credits.html) for assets, sound, fonts and software.
 
-## 赛道实现
+## Simulation and models
 
-- 驾驶使用世界坐标和单轨模型。轮胎抓地力限制转向，刹车与转向共用抓地力。直立时由程序控制倾角和悬挂，Rapier 处理平面碰撞。汽车有质量，碰撞后回到原车道。对手按赛道和车流选择路线。
-- 摔车时从当前姿势分离出摩托和 15 个关节点。车架、轮胎和人体在三维世界运动。每次重开都释放旧物理世界。
-- 骑手用关键帧、动作混合与手脚逆向运动学。模型沿用授权底模，车尾、排气、车把和护具等新增部件在 `coast/src/coachwork.ts` 中生成。
-- 重新导出底模时，在仓库根目录执行以下命令。工具依赖只装在临时目录。一般开发和发布直接使用已导出的 GLB。
+- The single-track model shares tire grip between steering and braking. The game computes lean and suspension, while Rapier handles collisions. Cars move back to their lanes after impacts. Rivals respond to curves and traffic.
+- A crash separates the bike from the rider's 15-joint rig. Both move in 3D. Restarting releases the previous physics world.
+- Rider animation combines keyframes, pose blending and inverse kinematics for hands and feet. The game builds additional parts such as the tail, exhaust, bars and armor in `coast/src/coachwork.ts`.
+
+The exported GLB files are ready for development and release. Only run the following commands from the repository root to rebuild the base model. The export tools install in a temporary directory.
 
 ```bash
 mkdir -p work/coast/models

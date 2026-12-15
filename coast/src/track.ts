@@ -2,9 +2,9 @@ import { LENGTH } from './layout.ts'
 // Angles are measured clockwise from the initial straight. The easing function
 // leaves zero curvature at the joins so the rider can unwind the steering.
 export const turns = [
-  { start: 14, end: 68, angle: 0.68, name: '灯塔弯' },
-  { start: 81, end: 126, angle: -0.94, name: '港湾急弯' },
-  { start: 144, end: 191, angle: 0.48, name: '海滨弯' },
+  { start: 14, end: 68, angle: 0.68, name: 'Lighthouse Bend' },
+  { start: 81, end: 126, angle: -0.94, name: 'Harbor Hairpin' },
+  { start: 144, end: 191, angle: 0.48, name: 'Coastal Bend' },
 ]
 // Alternating sweeping headlands, hairpins and fast approaches. Each pair
 // returns to the prevailing bearing so the coastline never folds onto itself.
@@ -14,8 +14,8 @@ for (let i = 0, start = 256; start < LENGTH - 185; i++) {
   const mid = start + span + 23 + (i % 4) * 9
   if (mid + span > LENGTH - 40) break
   turns.push(
-    { start, end: start + span, angle, name: '海岬弯' },
-    { start: mid, end: mid + span, angle: -angle, name: '回湾' },
+    { start, end: start + span, angle, name: 'Cape Bend' },
+    { start: mid, end: mid + span, angle: -angle, name: 'Return Bend' },
   )
   start = mid + span + 47 + (i % 3) * 20
 }

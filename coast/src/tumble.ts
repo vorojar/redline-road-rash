@@ -81,7 +81,12 @@ export class Tumble {
     )
     this.machine = frame
     const part = (d: R.ColliderDesc, mass: number) =>
-      field.debris(frame, d.setMass(mass).setFriction(0.82).setRestitution(0.18), this.id, '倒地摩托')
+      field.debris(
+        frame,
+        d.setMass(mass).setFriction(0.82).setRestitution(0.18),
+        this.id,
+        'Fallen bike',
+      )
     part(R.ColliderDesc.roundCuboid(0.19, 0.232, 0.615, 0.073), 124)
     part(R.ColliderDesc.roundCuboid(0.285, 0.05, 0.12, 0.04).setTranslation(0, 0.57, -0.39), 9)
     for (const z of [-0.79, 0.79])
@@ -110,7 +115,7 @@ export class Tumble {
         body,
         R.ColliderDesc.ball(radius).setMass(mass).setRestitution(0.18).setFriction(0.95),
         this.id,
-        '倒地车手',
+        'Fallen rider',
       )
       this.joints.push({ pos, radius, body, invMass: 1 / mass })
     }

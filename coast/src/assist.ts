@@ -44,7 +44,7 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
       if (steering) {
         const eta = gap / max(1, b.v - car.v)
         if (eta > 0 && eta < 0.85 && abs(car.x - clamp(b.x + lateral * eta, 4.15)) < 1.53)
-          r.hazard = car.reverse ? '迎面来车' : '前方慢车'
+          r.hazard = car.reverse ? 'Oncoming traffic' : 'Slow traffic'
         continue
       }
       if (car.x < 0) left = max(left, car.x + 2.02)

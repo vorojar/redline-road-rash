@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
     />
     <meta name="theme-color" content="#11171c" />
-    <title>REDLINE · 公路狂徒 — 落日海岬</title>
+    <title>REDLINE — Sunset Cape</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
@@ -45,78 +45,80 @@
     <div class="shade"></div>
     <div id="damage"></div>
     <header>
-      <div class="brand"><i></i><i></i><i></i><strong>公路狂徒</strong></div>
+      <div class="brand"><i></i><i></i><i></i><strong>MOTO BRAWL</strong></div>
       <nav>
-        <button id="sound" aria-label="关闭声音">
+        <button id="sound" aria-label="Mute sound">
           <svg><use href="#audio" /></svg>
         </button>
-        <button id="fullscreen" aria-label="切换全屏">
+        <button id="fullscreen" aria-label="Toggle fullscreen">
           <svg><use href="#max" /></svg>
         </button>
-        <button id="pause" aria-label="暂停">
+        <button id="pause" aria-label="Pause">
           <svg><use href="#halt" /></svg>
         </button>
       </nav>
     </header>
     <main>
       <div id="load">
-        <b>REDLINE</b><span id="loadText">正在准备赛道</span>
+        <b>REDLINE</b><span id="loadText">Loading track</span>
         <div class="loader"></div>
       </div>
       <section id="intro">
         <div class="eyebrow"><i></i>COSTA ROSSA &nbsp; / &nbsp; 01</div>
         <h1>REDLINE</h1>
-        <div class="route"><strong>落日海岬</strong><em></em><span data-length></span>公路赛</div>
+        <div class="route"><strong>Sunset Cape</strong><em></em><span data-length></span>Manual</div>
         <button class="cta" id="start">
-          <span>开始比赛</span><svg><use href="#step" /></svg>
+          <span>Start Race</span><svg><use href="#step" /></svg>
         </button>
-        <div class="touchTip">自动油门 · 弯前点刹 · 按住刹车可倒车</div>
+        <div class="touchTip">Auto throttle · Brake before turns · Hold Brake to reverse</div>
         <p id="record"></p>
       </section>
       <section id="hold">
-        <div class="eyebrow"><i></i>PAUSED</div>
-        <h2>比赛暂停</h2>
+        <div class="eyebrow"><i></i>SUNSET CAPE</div>
+        <h2>Race Paused</h2>
         <button class="cta" id="resume">
-          <span>继续比赛</span><svg><use href="#step" /></svg>
+          <span>Resume</span><svg><use href="#step" /></svg>
         </button>
         <div class="more">
-          <button id="restart">重新开始</button><button data-back>返回主界面</button>
+          <button id="restart">Restart Race</button><button data-back>Main Menu</button>
         </div>
       </section>
       <section id="end">
-        <div class="eyebrow"><i></i>FINISH &nbsp; / &nbsp; <span data-length></span></div>
-        <h2 id="result"></h2>
+        <div class="eyebrow">
+          <i></i><span id="finishLabel">FINISH</span> &nbsp; / &nbsp; <span data-length></span>
+        </div>
+        <h2 id="result" aria-live="polite"></h2>
         <div class="summary">
-          <div>完赛时间<b id="finalTime"></b></div>
-          <div>最高时速<b id="peak"></b></div>
-          <div>命中<b id="hits"></b></div>
+          <div>Race time<b id="finalTime"></b></div>
+          <div>Top speed<b id="peak"></b></div>
+          <div>Hits<b id="hits"></b></div>
         </div>
         <p id="report"></p>
         <button class="cta" id="again">
-          <span>再来一场</span><svg><use href="#step" /></svg>
+          <span>Race Again</span><svg><use href="#step" /></svg>
         </button>
-        <div class="more"><button data-back>返回主界面</button></div>
+        <div class="more"><button data-back>Main Menu</button></div>
       </section>
     </main>
     <footer>
       <div id="brawlKeys">
-        <span><kbd>SPACE</kbd>拳脚连击</span>
-        <span><kbd>K</kbd>格挡</span>
-        <span><kbd>A</kbd><kbd>D</kbd>换线</span>
-        <span><kbd>SHIFT</kbd>冲刺</span>
-        <span><kbd>S</kbd>减速</span>
+        <span><kbd>SPACE</kbd>Punch / Kick</span>
+        <span><kbd>K</kbd>Block</span>
+        <span><kbd>A</kbd><kbd>D</kbd>Change lanes</span>
+        <span><kbd>SHIFT</kbd>Boost</span>
+        <span><kbd>S</kbd>Brake</span>
       </div>
       <div id="keys">
-        <span><kbd>W</kbd>油门</span><span><kbd>A</kbd><kbd>D</kbd>转向</span
-        ><span><kbd>S</kbd>刹车 / 倒车</span><span><kbd>SPACE</kbd>攻击</span
-        ><span><kbd>K</kbd>格挡</span><span><kbd>SHIFT</kbd>冲刺</span><span><kbd>X</kbd>漂移</span
-        ><span><kbd>R</kbd>复位</span>
+        <span><kbd>W</kbd>Throttle</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span
+        ><span><kbd>S</kbd>Brake / Reverse</span><span><kbd>SPACE</kbd>Attack</span
+        ><span><kbd>K</kbd>Block</span><span><kbd>SHIFT</kbd>Boost</span><span><kbd>X</kbd>Drift</span
+        ><span><kbd>R</kbd>Reset</span>
       </div>
       <span id="padKeys"
-        >RT 油门　左摇杆 转向　LT 刹车 / 倒车　X 漂移　Y 复位　A 攻击　LB 格挡　RB 冲刺　Start 开始 /
-        暂停</span
+        >RT Throttle · LS Steer · LT Brake / Reverse · X Drift · Y Reset · A Attack · LB Block · RB
+        Boost · Start to pause</span
       >
-      <a href="./coast-credits.html" target="_blank" rel="noopener">制作与授权</a>
+      <a href="./coast-credits.html" target="_blank" rel="noopener">Credits</a>
     </footer>
     <div id="hud">
       <div class="rank"><b id="pos">4</b> / 4</div>
@@ -143,7 +145,7 @@
         <div class="rail"><i id="reserve"></i></div>
       </div>
       <div id="remount"></div>
-      <div id="recover"><span>摔车</span><b></b></div>
+      <div id="recover"><span>Crash</span><b></b></div>
       <div id="cue"></div>
       <div id="toast"></div>
       <div id="fight"></div>
@@ -151,26 +153,26 @@
     </div>
     <div id="touch">
       <div>
-        <button data-input="left" aria-label="左转">
+        <button data-input="left" aria-label="Left">
           <svg><use href="#arrow" /></svg></button
-        ><button data-input="right" aria-label="右转">
+        ><button data-input="right" aria-label="Right">
           <svg style="transform: rotate(180deg)"><use href="#arrow" /></svg>
         </button>
-        <button data-input="drift">漂移</button>
+        <button data-input="drift">Drift</button>
       </div>
       <div>
-        <button data-input="guard" aria-label="格挡">
+        <button data-input="guard" aria-label="Block">
           <svg><use href="#shield" /></svg></button
-        ><button data-input="brake">刹车</button
-        ><button data-input="attack" aria-label="攻击">
+        ><button data-input="brake">Brake</button
+        ><button data-input="attack" aria-label="Attack">
           <svg><use href="#punch" /></svg></button
-        ><button data-input="boost" aria-label="冲刺">
+        ><button data-input="boost" aria-label="Boost">
           <svg><use href="#zap" /></svg>
         </button>
       </div>
-      <button data-input="reset">复位</button>
+      <button data-input="reset">Reset</button>
     </div>
-    <div id="rotate">请横屏骑行</div>
+    <div id="rotate">Rotate your device to landscape</div>
     <div id="stats" hidden></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

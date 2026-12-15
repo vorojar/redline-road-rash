@@ -86,23 +86,23 @@ export function gauges(r: Sprint, inputs: Inputs) {
     const key = inputs.touch || inputs.gamepad ? '' : b.turn.angle > 0 ? 'D  ' : 'A  '
     const brakeKey = inputs.touch ? '' : inputs.gamepad ? 'LT  ' : 'S  '
     const guide = b.slow
-      ? brakeKey + '刹车'
+      ? brakeKey + 'Brake'
       : b.distance > 0
         ? Math.ceil(b.distance) + ' M'
-        : key + (b.turn.angle > 0 ? '右转' : '左转')
+        : key + (b.turn.angle > 0 ? 'Right' : 'Left')
     turnText.textContent = guide + '  /  ' + speed + ' km/h'
   }
   if (!r.assisted && racing && p.slide > 0.32) {
     turn.hidden = false
     turn.classList.toggle('warning', p.unstable > 0.05)
-    turnText.textContent = p.unstable > 0.05 ? '松开漂移' : '漂移'
+    turnText.textContent = p.unstable > 0.05 ? 'Release drift' : 'Drift'
   }
   if (lost && racing) {
     turn.classList.remove('warning')
     turn.classList.toggle('left', p.yaw > 0)
     turnText.textContent =
-      (p.x > 7 && Math.abs(p.s - junction) < 4 ? '码头支路' : '返回赛道') +
-      (inputs.touch ? ' · 复位' : inputs.gamepad ? ' · Y 复位' : ' · R 复位')
+      (p.x > 7 && Math.abs(p.s - junction) < 4 ? 'Marina' : 'Return to track') +
+      (inputs.touch ? ' · Reset' : inputs.gamepad ? ' · Y Reset' : ' · R Reset')
   }
   el('hp').textContent = String(Math.ceil(p.balance))
   el('state').classList.toggle('defend', p.guard > 0)
@@ -115,8 +115,8 @@ export function gauges(r: Sprint, inputs: Inputs) {
   reset.disabled = !!p.fall || r.time === 0 || p.invulnerable > 0
   if (p.fall) {
     const remain = RECOVERY - p.fall.age
-    recover.querySelector('span')!.textContent = r.crashLabel ? r.crashLabel + ' · 摔车' : '摔车'
-    recover.querySelector('b')!.textContent = '重返赛道  ' + remain.toFixed(1) + ' s'
+    recover.querySelector('span')!.textContent = r.crashLabel || 'Crash'
+    recover.querySelector('b')!.textContent = 'Back on track in  ' + remain.toFixed(1) + ' s'
     el('damage').style.opacity = String(Math.max(r.flash, Math.min(1, (0.28 - remain) * 5)))
   }
   el('remount').style.opacity = String(
@@ -124,25 +124,25 @@ export function gauges(r: Sprint, inputs: Inputs) {
   )
   const threat = r.threat
   const target = threat ?? r.nearest
-  const guard = inputs.touch ? '盾牌' : inputs.gamepad ? 'LB' : 'K'
-  const strike = inputs.touch ? '攻击' : inputs.gamepad ? 'A' : '空格'
+  const guard = inputs.touch ? '' : inputs.gamepad ? 'LB' : 'K'
+  const strike = inputs.touch ? '' : inputs.gamepad ? 'A' : 'SPACE'
   const fight = el('fight')
   const nextKick = r.assisted && r.comboLife > 0 && r.combo % 2 === 1
   const hint = threat
-    ? guard + ' 格挡'
+    ? guard + ' Block'
     : p.counter > 0
-      ? strike + ' 反击'
-      : strike + (nextKick ? ' 侧踢' : ' 攻击')
+      ? strike + ' Counter'
+      : strike + (nextKick ? ' Kick' : ' Attack')
   const combat = el('combat')
   combat.hidden = !r.assisted || !racing
-  combat.textContent = '命中 ' + r.hits + '　击倒 ' + r.knockouts
+  combat.textContent = `Hits ${r.hits}   ·   KOs ${r.knockouts}`
   combat.classList.toggle('hot', r.comboLife > 1.12)
   const left = target && target.x < p.x
   fight.classList.toggle('left', r.hazard ? p.steer < 0 : !!left)
   fight.classList.toggle('danger', !!threat || !!r.hazard)
   fight.textContent =
     racing && r.hazard
-      ? r.hazard + ' · 松开方向'
+      ? r.hazard + ' · Release steering'
       : racing && target && (threat ? p.guardLock <= 0 : p.cool <= 0) && !p.guard && p.hit <= 0
         ? left
           ? '◀  ' + hint

@@ -83,20 +83,20 @@ export class Circuit {
       for (const x of [-10, 0, 6, 24]) points.push(...at(s, x).toArray())
       if (s > -21) for (let j = i; j < i + 3; j++) indices.push(j - 4, j - 3, j, j, j - 3, j + 1)
       if (s >= 300 && !inTown(s - (s % 4)) && !inTown(s - (s % 4) + 3)) {
-        if (s % 4 === 0) for (const side of [-1, 1]) section(s, side * 5.68, '护栏', 4)
+        if (s % 4 === 0) for (const side of [-1, 1]) section(s, side * 5.68, 'Guardrail', 4)
         continue
       }
-      section(s, -5.68, '护栏')
+      section(s, -5.68, 'Guardrail')
       if (s % 4 === 0) {
         const a = at(s, -6.47),
           b = at(s + 4, -6.47),
           d = b.clone().sub(a)
-        wall(a.lerp(b, 0.5), Math.atan2(d.x, -d.z), 0.55, 2.15, d.length() + 0.2, '海岸岩石')
-        if (!inTown(s + 2)) wall(at(s + 2, 7.87), heading(s + 2), 2.3, 4.9, 4.6, '岩壁')
+        wall(a.lerp(b, 0.5), Math.atan2(d.x, -d.z), 0.55, 2.15, d.length() + 0.2, 'Coastal rocks')
+        if (!inTown(s + 2)) wall(at(s + 2, 7.87), heading(s + 2), 2.3, 4.9, 4.6, 'Cliff')
       }
-      if (!inTown(s)) section(s, 5.68, '护栏')
+      if (!inTown(s)) section(s, 5.68, 'Guardrail')
       else if (s % 3 === 0 && Math.abs(s + 0.5 - junction) >= 3.5)
-        wall(at(s + 0.5, 5.85), heading(s), 0.2, 1.31, 0.2, '路桩')
+        wall(at(s + 0.5, 5.85), heading(s), 0.2, 1.31, 0.2, 'Bollard')
     }
     w.createCollider(
       R.ColliderDesc.trimesh(new Float32Array(points), new Uint32Array(indices))
@@ -104,12 +104,12 @@ export class Circuit {
         .setFriction(0.88)
         .setRestitution(0.1),
     )
-    wall(at(-16), 0, 18, 2.6, 0.38, '起点围挡')
+    wall(at(-16), 0, 18, 2.6, 0.38, 'Start barrier')
     for (const [s, , width, height] of shops)
-      wall(at(s, shopOffset(s) + 3.65), heading(s), 7.3, height, width, '店铺外墙')
-    for (const s of coastPalms) wall(at(s, -6.55), heading(s), 0.4, 5.4, 0.4, '树干')
-    wall(at(115, 6.39), heading(115), 0.08, 3.31, 0.08, '指示牌')
-    for (const s of palmSites) wall(at(s, 6.72), heading(s), 0.39, 5.3, 0.39, '树干')
+      wall(at(s, shopOffset(s) + 3.65), heading(s), 7.3, height, width, 'Storefront')
+    for (const s of coastPalms) wall(at(s, -6.55), heading(s), 0.4, 5.4, 0.4, 'Tree')
+    wall(at(115, 6.39), heading(115), 0.08, 3.31, 0.08, 'Road sign')
+    for (const s of palmSites) wall(at(s, 6.72), heading(s), 0.39, 5.3, 0.39, 'Tree')
     for (const dir of [-1, 1])
       wall(
         at(junction, 15.12).add(at(junction + dir * 3.35).sub(at(junction))),
@@ -117,13 +117,13 @@ export class Circuit {
         14.4,
         1.51,
         0.35,
-        '码头石墙',
+        'Marina wall',
       )
-    wall(at(junction, 22.78), heading(junction), 1.2, 5, 7.7, '码头尽头')
-    for (const s of planters) wall(at(s, 6.53), heading(s), 0.72, 0.91, 1.7, '花箱')
+    wall(at(junction, 22.78), heading(junction), 1.2, 5, 7.7, 'Pier end')
+    for (const s of planters) wall(at(s, 6.53), heading(s), 0.72, 0.91, 1.7, 'Planter')
     for (const side of [-1, 1])
-      wall(at(distance, 5.86 * side), heading(distance), 0.22, 6, 0.22, '终点门')
-    wall(at(distance, 7.4), heading(distance), 2.96, 1.36, 0.2, '终点围挡')
+      wall(at(distance, 5.86 * side), heading(distance), 0.22, 6, 0.22, 'Finish arch')
+    wall(at(distance, 7.4), heading(distance), 2.96, 1.36, 0.2, 'Finish barrier')
   }
   dispose() {
     this.events.free()
@@ -151,7 +151,7 @@ export class Circuit {
         .setRestitution(0.12),
       body,
     )
-    this.info.set(shape.handle, { kind: '车手', owner: b })
+    this.info.set(shape.handle, { kind: 'Rider', owner: b })
     const item = { body, shape, before: new Vector3() }
     this.live.set(b, item)
     return item
@@ -206,7 +206,7 @@ export class Circuit {
           .setCollisionGroups(groups(obstacle, 0xfffc)),
         body,
       )
-      this.info.set(shape.handle, { kind: '车流', car: c })
+      this.info.set(shape.handle, { kind: 'Traffic', car: c })
       car = { body, lane: c.x, cruise: c.v, before: new Vector3(), drift: new Vector3() }
       this.traffic.set(c, car)
     }
@@ -296,7 +296,7 @@ export class Circuit {
       if (loss < 0.48) return
       const side = Math.sign(dx * Math.cos(b.course) + dz * Math.sin(b.course)) || -Math.sign(b.x) || 1
       const hard =
-        loss > (source.owner ? 5.2 : 6.8) || (source.kind === '倒地车手' && Math.abs(b.v) > 13)
+        loss > (source.owner ? 5.2 : 6.8) || (source.kind === 'Fallen rider' && Math.abs(b.v) > 13)
       const hit: Hit = {
         b,
         kind: source.kind,
@@ -308,7 +308,8 @@ export class Circuit {
       if (source.car) {
         const car = source.car
         const front = Math.abs(car.s - b.s) > 2.14 && Math.abs(car.x - b.x) < 1.28
-        hit.traffic = front && hard ? (car.reverse ? '迎面相撞' : '追尾') : '侧面碰撞'
+        hit.traffic =
+          front && hard ? (car.reverse ? 'Head-on collision' : 'Rear-end collision') : 'Side impact'
         this.world.contactPair(
           this.live.get(b)!.shape,
           this.traffic.get(car)!.body.collider(0),

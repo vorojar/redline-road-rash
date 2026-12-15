@@ -103,7 +103,7 @@ test('brake takes priority, wall impact costs speed and prevents escape', () => 
   const wall = start()
   Object.assign(wall.you, { s: 43, x: -4.95, v: 9, yaw: -0.25 })
   tick(wall, 4, { gas: true })
-  assert.equal(wall.lastContact, '护栏')
+  assert.equal(wall.lastContact, 'Guardrail')
   assert.ok(wall.you.x > -5.23 && wall.you.v < 6.3 && !wall.you.fall)
   assert.equal(wall.impacts, 1)
   tick(wall, 20, { gas: true, steer: 1 })
@@ -182,7 +182,7 @@ test('inertia persists after release and straight input does not self-centre', (
 test('brake cue appears at speed, stays latched until the bike slows and clears before exit', () => {
   const r = start()
   Object.assign(r.you, { s: 71, v: 31 })
-  assert.equal(r.bend.turn.name, '港湾急弯')
+  assert.equal(r.bend.turn.name, 'Harbor Hairpin')
   assert.equal(r.bend.slow, true)
   tick(r, 55, { gas: true, brake: true })
   assert.ok(r.you.braking && r.bend.slow)
@@ -242,7 +242,7 @@ test('high speed impact separates the bike, freezes on pause and recovers clear 
   Object.assign(r.you, { s: 99, x: -3.8, v: 26 })
   r.cars[1].s = 103
   tick(r, 3, { gas: true })
-  assert.equal(r.lastContact, '车流')
+  assert.equal(r.lastContact, 'Traffic')
   assert.equal(r.falls, 1)
   assert.equal(r.you.v, 0)
   assert.ok(r.cars[1].v > -8 && r.cars[1].v < 0)

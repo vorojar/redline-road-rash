@@ -17,10 +17,7 @@ body {
   margin: 0;
   color: #fffefa;
   background: #10141a;
-  font:
-    500 16px 'PingFang SC',
-    'Microsoft Yahei',
-    sans-serif;
+  font: 600 16px var(--type);
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -242,7 +239,9 @@ h1,
   height: clamp(52px, 7.1vh, 81px);
   background: var(--gold);
   color: #121517;
-  font-weight: 900;
+  text-transform: uppercase;
+  font-style: italic;
+  font-weight: 800;
   font-size: clamp(18px, 1.36vw, 25px);
   letter-spacing: 0.1em;
   transform: skewX(-13deg);
@@ -291,11 +290,10 @@ kbd {
   letter-spacing: 0.09em;
 }
 h2 {
-  font-size: clamp(42px, min(7vw, 12vh), 110px);
-  font-weight: 900;
-  letter-spacing: 0.025em;
+  font: italic 800 min(8.6vw, 14vh)/1 var(--type);
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
   margin: 0.19em 0;
-  font-style: italic;
 }
 .more {
   gap: 1.7em;
@@ -304,11 +302,15 @@ h2 {
 }
 .summary {
   gap: 2.4em;
-  color: #eee;
-  font-size: clamp(13px, 1.05vw, 18px);
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: #dce2eb;
+  font-size: clamp(14px, 1.25vw, 21px);
 }
 .summary b {
   display: block;
+  letter-spacing: 0;
+  text-transform: none;
   font: italic 800 2em var(--type);
   margin-top: 0.15em;
   color: white;
@@ -437,7 +439,7 @@ time {
 #fight {
   top: 53%;
   left: 66%;
-  font: 800 15px sans-serif;
+  font: 600 clamp(14px, 1.3vw, 22px) var(--type);
   color: var(--gold);
   white-space: nowrap;
   filter: drop-shadow(0 1px 3px #000);
@@ -690,7 +692,7 @@ time {
 #recover span {
   display: block;
   letter-spacing: 0.14em;
-  font: italic 950 clamp(25px, 4vw, 70px) system-ui;
+  font: italic 800 min(5vw, 9vh) var(--type);
 }
 #recover b {
   font: 800 clamp(14px, 1vw, 18px) system-ui;
@@ -701,7 +703,9 @@ time {
   background: #0c131bbb;
 }
 #report {
-  font: 600 clamp(12px, 1vw, 16px) system-ui;
+  font: 600 clamp(13px, 1.3vw, 21px) var(--type);
+  letter-spacing: 0.045em;
+  white-space: pre;
   color: #ffe5ad;
 }
 #end #report {
@@ -872,5 +876,75 @@ time {
   .assisted:not(.touch):not(.gamepad) #brawlKeys {
     font-size: 11px;
     gap: 1vw;
+  }
+}
+
+#end .eyebrow,
+.route,
+#touch button {
+  text-transform: uppercase;
+}
+#end .eyebrow {
+  gap: 0.32em;
+}
+#end .eyebrow i {
+  margin-right: 0.55em;
+}
+[data-cup] .shade {
+  background: linear-gradient(90deg, #070b13c9, transparent 54%);
+}
+[data-cup] #result {
+  color: var(--gold);
+  text-shadow: 0 0.04em 0.35em #0005;
+}
+[data-cup='silver'] {
+  --gold: #cde7ff;
+}
+[data-cup='silver'] #report {
+  color: #d3e3f6;
+}
+[data-cup='silver'] .cta:hover {
+  background: white;
+}
+[data-cup='gold'] #result {
+  font-size: min(11vw, 17vh);
+}
+#end .more button {
+  padding: 0.6em 0;
+}
+#end .more {
+  margin-top: 0.72em;
+}
+@media (max-height: 550px) {
+  #end .more {
+    margin-top: 0.26em;
+  }
+  #end #report {
+    margin-top: 0.6em;
+  }
+  #end .summary {
+    font-size: min(1.95vw, 3.3vh);
+    gap: 1.55em;
+  }
+  #touch button {
+    font-size: 12px;
+  }
+}
+@media (max-height: 380px) {
+  #end {
+    margin-top: 6vh;
+  }
+  #end .cta {
+    margin-top: 2vh;
+    height: 11.5vh;
+  }
+  #end #report {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  section,
+  #load {
+    animation: none;
   }
 }

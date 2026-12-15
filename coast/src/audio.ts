@@ -1,4 +1,6 @@
-import { revs } from './powertrain'
+import { resultFor, type Cup } from './results.ts'
+import { fanfare } from './fanfare.ts'
+import { revs } from './powertrain.ts'
 import type { Cue, Sprint } from './race'
 export class Sound {
   engine?: AudioContext
@@ -85,7 +87,7 @@ export class Sound {
             this.loops.set(key, { src, volume })
           }
         })
-        .catch((err) => console.warn('音频载入失败', key, err))
+        .catch((err) => console.warn('Audio failed to load', key, err))
     }
   }
   toggle() {
@@ -104,7 +106,22 @@ export class Sound {
     source.connect(gain).connect(this.bus)
     source.start()
   }
-  signal(key: Cue) {
+  private music?: AudioBufferSourceNode
+  private celebrate(cup: Cup) {
+    const a = this.engine!
+    const { rate, samples } = fanfare(cup)
+    const buffer = a.createBuffer(1, samples.length, rate)
+    buffer.getChannelData(0).set(samples)
+    const src = a.createBufferSource()
+    src.buffer = buffer
+    src.connect(this.bus!)
+    this.music = src
+    src.onended = () => {
+      if (this.music === src) this.music = undefined
+    }
+    src.start()
+  }
+  private signal(key: Cue) {
     const a = this.engine
     if (!a || !this.bus) return
     if (['beep', 'go', 'finish'].includes(key)) {
@@ -249,6 +266,15 @@ export class Sound {
       loop.src.playbackRate.setTargetAtTime(rate, now, 0.05)
       loop.volume.gain.setTargetAtTime(active ? level * crowd : 0, now, cut < 1 ? 0.013 : 0.048)
     }
-    while (r.events.length) this.signal(r.events.shift()!)
+    if (this.music && r.phase !== 'finish') {
+      this.music.stop()
+      this.music = undefined
+    }
+    while (r.events.length) {
+      const cue = r.events.shift()!
+      const cup = cue === 'finish' ? resultFor(r.place).cup : null
+      if (cup) this.celebrate(cup)
+      else this.signal(cue)
+    }
   }
 }
