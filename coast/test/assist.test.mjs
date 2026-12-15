@@ -46,13 +46,72 @@ test('attack alone selects a side and chains punches into kicks and knockouts', 
     },
   )
 })
-for (const steer of [-1, 1])
-  test('holding steering stays clear of guardrails and traffic ' + steer, () => {
-    simulate(
-      () => ({ steer }),
-      (r) => assert.equal(Math.sign(r.you.x), steer),
-    )
+for (const [steer, reason, carIndex] of [
+  [-1, '迎面相撞', 1],
+  [1, '追尾', 0],
+]) {
+  test('explicit steering overrides traffic assist: ' + reason, () => {
+    const r = new Sprint()
+    r.start()
+    try {
+      let warning = false
+      const c = { ...control(), steer }
+      for (let i = 0; i < 1300 && !r.impacts; i++) {
+        r.tick(STEP, c)
+        if (r.hazard) warning = true
+        assert.ok(Math.abs(r.you.x) < 5.4)
+      }
+      assert.equal(warning, true)
+      assert.equal(r.crashLabel, reason)
+      assert.equal(r.lastContact, '车流')
+      assert.equal(r.impacts, 1)
+      assert.equal(r.falls, 1)
+      assert.equal(r.you.v, 0)
+      assert.ok(r.you.s > 80 && r.you.s < 125)
+      assert.ok(Math.abs(r.cars[carIndex].v - (steer < 0 ? -11 : 7.1)) > 1)
+      const fall = r.you.fall
+      for (let i = 0; i < 80; i++) r.tick(STEP, control())
+      assert.ok(fall.joints[0].pos.distanceTo(fall.position) > 0.5)
+      for (let i = 0; i < 1750 && r.phase !== 'finish'; i++) r.tick(STEP, control())
+      assert.equal(r.phase, 'finish')
+      assert.equal(r.you.s, 200)
+      assert.equal(r.falls, 1)
+      assert.equal(r.you.fall, null)
+    } finally {
+      r.dispose()
+    }
   })
+}
+test('letting go after the oncoming traffic warning leaves room to dodge', () => {
+  let warned = false
+  simulate(
+    (r) => {
+      if (r.hazard) warned = true
+      return { steer: warned ? 0 : -1 }
+    },
+    (r) => {
+      assert.equal(warned, true)
+      assert.equal(r.hazard, '')
+    },
+  )
+})
+test('a side scrape slows and deflects the rider without a forced fall', () => {
+  const r = new Sprint()
+  r.start()
+  r.pack = []
+  r.cars = [{ s: 20, x: 3.58, v: 16 }]
+  Object.assign(r.you, { s: 20, x: 2.05, v: 16 })
+  try {
+    for (let i = 0; i < 330 && !r.impacts; i++) r.tick(STEP, { ...control(), steer: 1 })
+    assert.equal(r.crashLabel, '侧面碰撞')
+    assert.equal(r.impacts, 1)
+    assert.ok(r.you.shove < 0 && r.you.v < 16 && r.you.v > 0)
+    assert.equal(r.falls, 0)
+    assert.ok(r.burst.x > r.you.x && r.burst.x < r.cars[0].x)
+  } finally {
+    r.dispose()
+  }
+})
 test('brake holds still without reversing, pause freezes and restarting keeps assist', () => {
   const r = new Sprint()
   r.start()

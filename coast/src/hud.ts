@@ -111,7 +111,7 @@ export function gauges(r: Sprint, inputs: Inputs) {
   reset.disabled = !!p.fall || r.time === 0 || p.invulnerable > 0
   if (p.fall) {
     const remain = RECOVERY - p.fall.age
-    recover.querySelector('span')!.textContent = r.lastContact ? r.lastContact + ' · 摔车' : '摔车'
+    recover.querySelector('span')!.textContent = r.crashLabel ? r.crashLabel + ' · 摔车' : '摔车'
     recover.querySelector('b')!.textContent = '重返赛道  ' + remain.toFixed(1) + ' s'
     el('damage').style.opacity = String(Math.max(r.flash, Math.min(1, (0.28 - remain) * 5)))
   }
@@ -134,14 +134,16 @@ export function gauges(r: Sprint, inputs: Inputs) {
   combat.textContent = '命中 ' + r.hits + '　击倒 ' + r.knockouts
   combat.classList.toggle('hot', r.comboLife > 1.12)
   const left = target && target.x < p.x
-  fight.classList.toggle('left', !!left)
-  fight.classList.toggle('danger', !!threat)
+  fight.classList.toggle('left', r.hazard ? p.steer < 0 : !!left)
+  fight.classList.toggle('danger', !!threat || !!r.hazard)
   fight.textContent =
-    racing && target && (threat ? p.guardLock <= 0 : p.cool <= 0) && !p.guard && p.hit <= 0
-      ? left
-        ? '◀  ' + hint
-        : hint + '  ▶'
-      : ''
+    racing && r.hazard
+      ? r.hazard + ' · 松开方向'
+      : racing && target && (threat ? p.guardLock <= 0 : p.cool <= 0) && !p.guard && p.hit <= 0
+        ? left
+          ? '◀  ' + hint
+          : hint + '  ▶'
+        : ''
   el('touch').classList.toggle('inReach', !!target && p.cool <= 0 && racing)
   el('touch').classList.toggle('danger', !!threat && p.guardLock <= 0)
   el('touch').classList.toggle('slow', !r.assisted && !!b?.slow && racing)

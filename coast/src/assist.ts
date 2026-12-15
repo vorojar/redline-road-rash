@@ -20,7 +20,8 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
   b.slide = blend(b.slide, c.drift && b.v > 8 ? 1 : 0, 10, dt)
   const speed = min(1, b.v / 5)
   let lateral = b.steer * (5.6 + 1.4 * b.slide)
-  if (abs(c.steer) < 0.12) {
+  const steering = abs(c.steer) >= 0.12
+  if (!steering) {
     const rival = r.nearest
     if (rival) {
       const dx = rival.x - b.x
@@ -32,15 +33,25 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
   }
   let left = -4.15,
     right = 4.15
+  // Explicit steering takes priority over lane guidance, including into traffic.
+  // Keep the road edge buffer so a short lane change never turns into a wall ride.
+  r.hazard = ''
   for (const car of r.cars) {
     const gap = car.s - b.s
     if (gap > -4.8 && gap < max(9, (b.v - car.v) * 0.79 + 4)) {
+      if (steering) {
+        const eta = gap / max(1, b.v - car.v)
+        if (eta > 0 && eta < 0.85 && abs(car.x - clamp(b.x + lateral * eta, 4.15)) < 1.53)
+          r.hazard = car.reverse ? '迎面来车' : '前方慢车'
+        continue
+      }
       if (car.x < 0) left = max(left, car.x + 2.02)
       else right = min(right, car.x - 2.02)
     }
   }
   for (const o of r.pack) {
     if (o.fall) {
+      if (steering) continue
       for (const [s, x] of [
         [o.fall.s, o.fall.x],
         [o.fall.riderS, o.fall.riderX],
@@ -53,6 +64,8 @@ export function assistedRide(r: Sprint, c: Controls, dt: number) {
       lateral += sign(dx || 1) * (1.01 - abs(dx)) * 13
     }
   }
+  // A glancing blow deflects the wheels before steering authority returns.
+  if (b.stun > 0 && abs(b.shove) > 0) lateral *= max(0, 1 - b.stun * 4)
   const sideways =
     clamp(max((left - b.x) * 7, min((right - b.x) * 7, lateral + b.shove * 0.62)), 6.4) * speed
   const angle = heading(b.s + b.v * dt * 0.5)

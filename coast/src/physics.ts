@@ -15,12 +15,26 @@ import type { Bike } from './race.ts'
 
 await R.init()
 export const STEP = 1 / 120
-export const yawRotation = (yaw: number) => ({ x: 0, y: -Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+export const yawRotation = (yaw: number) => ({
+  x: 0,
+  y: -Math.sin(yaw / 2),
+  z: 0,
+  w: Math.cos(yaw / 2),
+})
 export type Car = { s: number; x: number; v: number; yaw?: number; reverse?: boolean }
 type Sedan = { body: R.RigidBody; lane: number; cruise: number; before: Vector3; drift: Vector3 }
 type ColliderInfo = { kind: string; owner?: Bike; car?: Car }
 type Entry = { body: R.RigidBody; shape: R.Collider; before: Vector3 }
-export type Hit = { b: Bike; kind: string; side: number; hard: boolean; loss: number; velocity: Vector3 }
+export type Hit = {
+  b: Bike
+  kind: string
+  side: number
+  hard: boolean
+  loss: number
+  velocity: Vector3
+  point?: Vector3
+  traffic?: string
+}
 const ground = 1,
   obstacle = 2,
   rolling = 4
@@ -268,7 +282,29 @@ export class Circuit {
       const side = Math.sign(dx * Math.cos(b.course) + dz * Math.sin(b.course)) || -Math.sign(b.x) || 1
       const hard =
         loss > (source.owner ? 5.2 : 6.8) || (source.kind === '倒地车手' && Math.abs(b.v) > 13)
-      hits.push({ b, kind: source.kind, side, hard, loss, velocity: new Vector3(after.x, 0, after.z) })
+      const hit: Hit = {
+        b,
+        kind: source.kind,
+        side,
+        hard,
+        loss,
+        velocity: new Vector3(after.x, 0, after.z),
+      }
+      if (source.car) {
+        const car = source.car
+        const front = Math.abs(car.s - b.s) > 2.14 && Math.abs(car.x - b.x) < 1.28
+        hit.traffic = front && hard ? (car.reverse ? '迎面相撞' : '追尾') : '侧面碰撞'
+        this.world.contactPair(
+          this.live.get(b)!.shape,
+          this.traffic.get(car)!.body.collider(0),
+          (m) => {
+            if (m.numSolverContacts() === 0) return
+            const contact = m.solverContactPoint(0)
+            if (contact) hit.point = new Vector3(contact.x, contact.y, contact.z)
+          },
+        )
+      }
+      hits.push(hit)
     }
     this.events.drainCollisionEvents((a, b, started) => {
       if (started) {

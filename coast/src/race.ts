@@ -109,6 +109,8 @@ export class Sprint {
   lastReset = false
   resets = 0
   lastContact = ''
+  hazard = ''
+  crashLabel = ''
   phase: Phase = 'grid'
   previous: Phase = 'grid'
   time = 0
@@ -233,8 +235,8 @@ export class Sprint {
       this.noteLife = 0
     }
   }
-  impact({ b, kind: reason, side, hard, velocity, loss }: Hit) {
-    if (this.assisted && b === this.you && inPlay(b) && loss < (reason === '车手' ? 10 : 9.5)) {
+  impact({ b, kind: reason, side, hard, velocity, loss, point, traffic }: Hit) {
+    if (this.assisted && b === this.you && inPlay(b) && reason === '车手' && loss < 10) {
       if (b.stun <= 0) {
         b.shove = side * 2.3
         b.stun = 0.13
@@ -246,14 +248,26 @@ export class Sprint {
     if (!inPlay(b) || (b.stun > 0 && !hard)) return
     b.stun = 0.52
     if (b === this.you) {
-      this.sparks(b.s, b.x, 0.54, side)
+      this.hazard = ''
+      this.crashLabel = traffic ?? reason
+      if (point) {
+        const atHit = locate(point, b.s)
+        this.sparks(atHit.s, atHit.x, point.y - elevation(atHit.s), side)
+      } else this.sparks(b.s, b.x, 0.54, side)
+      if (traffic) {
+        this.hitStop = hard ? 0.071 : 0.023
+        this.impactAt = this.clock
+        this.impactSide = side * (hard ? 1.3 : 0.61)
+        this.comboLife = this.buffer = 0
+        b.swing = 0
+      }
       this.lastContact = reason
       this.impacts++
       this.shake = 0.75
       this.flash = 0.36
       this.boosting = false
       if (!hard) {
-        this.notify(reason)
+        this.notify(traffic ? '擦碰 · 减速' : reason)
         this.events.push('crash')
       }
     }
@@ -261,7 +275,8 @@ export class Sprint {
       this.crash(b, side, velocity)
       return
     }
-    b.v = Math.sign(b.v) * Math.min(Math.abs(b.v) * 0.64, velocity.length())
+    const retained = traffic ? clamp(0.96 - loss * 0.048, 0.64, 0.94) : 0.64
+    b.v = Math.sign(b.v) * Math.min(Math.abs(b.v) * retained, velocity.length())
     b.shove = side * 3.5
     if (velocity.length() > 0.75) {
       const sign = Math.sign(b.v) || 1
@@ -460,7 +475,7 @@ export class Sprint {
       this.notify('受到撞击')
     }
     if (target.balance === 0) {
-      if (target === this.you) this.lastContact = '失衡'
+      if (target === this.you) this.crashLabel = this.lastContact = '失衡'
       this.crash(target, dir)
       if (b === this.you) {
         this.knockouts++
@@ -574,7 +589,7 @@ export class Sprint {
     }
     for (const hit of hits) this.impact(hit)
     if (p.unstable > 0.46 && inPlay(p)) {
-      this.lastContact = '后轮失控'
+      this.crashLabel = this.lastContact = '后轮失控'
       this.crash(p, -Math.sign(p.slip))
     }
     this.passCars(old)
