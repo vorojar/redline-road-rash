@@ -1,107 +1,141 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101713">
-<meta name="description" content="REDLINE 公路狂徒：3D 摩托竞速与近战格斗。直接在手机、平板或电脑浏览器驾驶、倾车过弯、挥棒争夺名次。">
-<title>REDLINE • 公路狂徒 · 在线试玩</title>
-<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-
-<style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#10130f;color:#f0e7d5;font-family:"PingFang SC","Hiragino Sans GB",system-ui,sans-serif;overflow:hidden}body{overscroll-behavior:none;-webkit-user-select:none;user-select:none}canvas{display:block;width:100%;height:100%;outline:none;touch-action:none}[hidden]{display:none!important}
-#launch{position:fixed;inset:0;z-index:2;isolation:isolate;overflow:auto;display:flex;flex-direction:column;padding:clamp(22px,4vw,64px);padding-left:max(clamp(22px,5vw,80px),env(safe-area-inset-left));padding-right:max(clamp(22px,4vw,64px),env(safe-area-inset-right));background:#171a14 url('title-ec86a349a0778752.webp') center/cover no-repeat}
-#launch:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(8,12,10,.5),transparent 70%)}.topbar{display:flex;align-items:center;gap:14px;font-size:12px;letter-spacing:.18em;color:#ded5c1}.mark{display:inline-flex;gap:4px;transform:skew(-18deg)}.mark i{width:7px;height:20px;background:#d44430}.topbar .edition{margin-left:auto;font-size:11px;letter-spacing:.1em}.panel{width:min(510px,47%);margin:auto 0;padding:30px 0}.eyebrow{color:#d9b578;letter-spacing:.24em;font-size:12px;font-weight:600}h1{font-family:Impact,"Arial Narrow",sans-serif;font-style:italic;font-weight:900;letter-spacing:-.025em;font-size:clamp(76px,10.3vw,160px);line-height:.93;margin:20px 0 12px;transform:translateX(-6px);text-shadow:0 3px 0 #231d15}h2{font-size:clamp(22px,2.6vw,36px);letter-spacing:.4em;font-weight:600;margin:0 0 26px}.intro{font-size:16px;line-height:1.8;color:#d5cdbb;margin:0 0 25px;text-wrap:pretty}.intro strong{font-weight:500;color:#f0e7d5}
-button{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:64px;padding:18px 25px;border:1px solid #e46c4e;border-radius:2px;background:#b73926;color:#fff4df;font:600 18px "PingFang SC",system-ui;cursor:pointer;line-height:24px;box-shadow:0 5px 24px #0004;text-align:left}button:hover:not(:disabled){background:#cf432c}button:disabled{cursor:wait}#play-fill{position:absolute;inset:0;z-index:-1;background:#b94a2a;transform:scaleX(var(--load,0));transform-origin:left}button.loading{background:#57271e;border-color:#bc5c3a}button.loading:after{content:"";position:absolute;inset:auto 0 0;height:3px;background:#f5cf8c;opacity:.6;animation:scan 1.5s ease-in-out infinite;transform-origin:left}#play-arrow{font-size:24px;font-weight:400}#status{min-height:22px;margin:11px 0 0;font-size:12px;line-height:1.6;color:#c0b9a8}.keys{font-size:12px;line-height:1.9;color:#b7b3a3;max-width:480px;margin-top:18px}.bottom{display:flex;align-items:end;justify-content:space-between;gap:24px;font-size:11px;color:#b8b4a4}.hint{margin:0;max-width:430px;line-height:1.7}.links{display:flex;gap:24px;white-space:nowrap}a{color:#ded3b9;text-underline-offset:4px;text-decoration:none}a:hover{text-decoration:underline}button:focus-visible,a:focus-visible{outline:2px solid #f4ce87;outline-offset:5px}#error{white-space:pre-wrap;color:#ffb89b;max-height:95px;overflow:auto;font-size:13px;margin-top:12px}#rotate{position:fixed;inset:0;z-index:5;background:#101713;display:grid;place-content:center;text-align:center;padding:30px}#rotate strong{font-size:28px}#rotate p{font-size:17px;line-height:1.7}@keyframes scan{0%,100%{transform:scaleX(.05);opacity:.3}50%{transform:scaleX(1);opacity:.8}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(max-width:1000px){.panel{width:48%}h1{font-size:clamp(60px,11vw,105px)}.keys{display:none}.bottom .hint{max-width:320px}}
-@media(max-height:550px) and (orientation:landscape){#launch{padding-top:18px;padding-bottom:max(16px,env(safe-area-inset-bottom));background-position:center}.topbar{font-size:10px}.mark i{height:14px;width:5px}.panel{padding:14px 0 10px;width:44%;max-width:450px}h1{font-size:clamp(58px,9.2vw,100px);margin:10px 0 6px}h2{font-size:21px;margin-bottom:10px}.eyebrow{font-size:10px}.intro{font-size:14px;line-height:1.6;margin-bottom:14px}.intro br{display:none}button{min-height:52px;padding:12px 18px;font-size:16px}#status{font-size:11px;margin-top:7px;min-height:18px}.bottom{font-size:10px}.bottom .hint{max-width:none}.hint .storage{display:none}.links{gap:18px}.edition{font-size:10px!important}}
-@media(orientation:portrait){#launch{background-position:65% center}.panel{width:100%;max-width:440px}#launch:before{background:rgba(8,12,10,.64)}h1{font-size:clamp(65px,16vw,110px)}.bottom{align-items:start;flex-direction:column;gap:12px}.topbar .edition{display:none}}
-</style>
-</head>
-<body>
-<canvas id="canvas" tabindex="0" aria-label="REDLINE 摩托竞速游戏"></canvas>
-<div id="rotate" hidden><strong>请横屏握持手机或平板</strong><p>横屏后即可进入游戏。比赛中旋转屏幕会自动暂停。</p></div>
-<section id="launch" aria-label="游戏首页">
-<header class="topbar"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>公路竞速 · 近身格斗</span><span class="edition">BROWSER EDITION</span></header>
-<div class="panel"><div class="eyebrow">RIDE HARD. FIGHT DIRTY.</div><h1>REDLINE</h1><h2>公路狂徒</h2>
-<p class="intro"><strong>抢过弯心，甩开对手。</strong><br>从山林到海岸，把名次一路打回来。</p>
-<button id="play" type="button" aria-describedby="status"><span id="play-fill" aria-hidden="true"></span><span id="play-label">进入游戏</span><span id="play-arrow" aria-hidden="true">↗</span></button>
-<div id="status" role="status" aria-live="polite">点击出发 · 开启游戏声音</div><div id="error" role="alert" hidden></div>
-<div class="keys" id="keys">WASD / ↑ ↓ ← → 驾驶 · 左键 / 空格攻击<br>U 格挡 · I 闪避 · O 夺械 · Shift 蓄力冲刺 · C 定速 · Esc 暂停</div>
-<noscript>请启用 JavaScript 后再打开游戏。</noscript></div>
-<footer class="bottom"><p class="hint">电脑键盘 / 手柄 · 手机和平板横屏触控<br><span class="storage">进度保存在此浏览器，清除网站数据会删除存档。</span></p><nav class="links"><a href="https://github.com/vorojar/redline-road-rash" target="_blank" rel="noopener">项目源码 ↗</a><a href="credits.html" target="_blank" rel="noopener">素材与授权 ↗</a></nav></footer>
-</section>
-<script src="engine-c9dbb46ce578375d.js"></script>
-<script>
-window.redlineTouchDevice=navigator.maxTouchPoints>0 && (matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/.test(navigator.userAgent));
-const canvas=document.getElementById('canvas');
-if(window.redlineTouchDevice) document.getElementById('keys').textContent='自动油门 · 摇杆转向 · 拳头攻击 · 圆盘刹车 · 盾牌格挡 · 按住闪电，蓄满松开冲刺';
-function suspendGame(){if(window.redlineSuspend) window.redlineSuspend();}
-function fitGame(){
- const portrait=window.redlineTouchDevice && innerHeight>innerWidth;
- document.getElementById('rotate').hidden=!portrait;
- if(portrait) suspendGame();
-}
-addEventListener('resize',fitGame);addEventListener('orientationchange',suspendGame);
-addEventListener('blur',suspendGame);addEventListener('pagehide',suspendGame);
-// Some Web exports report touchcancel as a normal release. Clear it before Godot receives it.
-canvas.addEventListener('touchcancel',suspendGame,{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendGame();});
-canvas.addEventListener('contextmenu',event=>event.preventDefault());
-fitGame();
-const config={"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"engine-c9dbb46ce578375d","experimentalVK":false,"fileSizes":{"redline-66f8604f65506517.pck":47393128,"engine-c9dbb46ce578375d.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"mainPack":"redline-66f8604f65506517.pck"};
-// Cap UI resolution; Godot scales the 3D scene separately to keep text sharp.
-if(window.redlineTouchDevice) config.canvasResizePolicy=0;
-const engine=new Engine(config);
-function sizeTouchCanvas(){
- if(!window.redlineTouchDevice)return;
- const safe=document.createElement('div');safe.style.cssText='position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.appendChild(safe);
- const computed=getComputedStyle(safe);const top=parseFloat(computed.paddingTop)||0,right=parseFloat(computed.paddingRight)||0,bottom=parseFloat(computed.paddingBottom)||0,left=parseFloat(computed.paddingLeft)||0;safe.remove();
- const width=Math.max(1,innerWidth-left-right),height=Math.max(1,innerHeight-top-bottom);
- canvas.style.position='fixed';canvas.style.left=left+'px';canvas.style.top=top+'px';canvas.style.width=width+'px';canvas.style.height=height+'px';
- const ratio=Math.min(2,devicePixelRatio||1);canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
-}
-sizeTouchCanvas();addEventListener('resize',sizeTouchCanvas);
-const play=document.getElementById('play'), status=document.getElementById('status'), label=document.getElementById('play-label');
-let failed=false, cacheAvailable=true;
-function noCache(){cacheAvailable=false;status.textContent='本次可正常游玩；浏览器未能保存资源缓存。';}
-if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='cache-unavailable')noCache();});
-async function prepareCache(){
- if(!('serviceWorker' in navigator) || !('caches' in window)){noCache();return;}
- let timer;
- try{
-  await Promise.race([(async()=>{
-   await navigator.serviceWorker.register('cache-worker.js',{updateViaCache:'none'});
-   await navigator.serviceWorker.ready;
-   if(!navigator.serviceWorker.controller) await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
-  })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('cache setup timeout')),8000);})]);
- }catch(_){noCache();}finally{clearTimeout(timer);}
-}
-const cacheReady=prepareCache();
-play.addEventListener('click',async()=>{
- if(failed){location.reload();return;}
- play.disabled=true;play.classList.add('loading');play.setAttribute('aria-busy','true');label.textContent='正在准备…';document.getElementById('play-arrow').textContent='';
- const missing=Engine.getMissingFeatures({threads:false});
- if(missing.length){fail(new Error('浏览器缺少所需支持：'+missing.join(', ')+'。请使用支持 WebGL 2 的 Safari、Chrome、Edge 或 Firefox。'));return;}
- try{
-  await cacheReady;
-  let stored=0;
-  if(cacheAvailable){
-   try{for(const file of [config.mainPack,config.executable+'.wasm']) if(await caches.match(new URL(file,location.href).href))stored++;}catch(_){noCache();}
-  }
-  const verb=stored===2?'读取本地资源':stored===1?'更新游戏资源':'下载游戏资源';
-  if(cacheAvailable)status.textContent=stored===2?'资源已缓存，正在启动引擎…':stored===1?'仅下载缺少的资源，已有资源继续复用。':'首次加载后自动缓存，下次进入可直接复用。';
-  label.textContent=verb+'…';
-  await engine.startGame({onProgress:(current,total)=>{
-   if(total>0){const percent=Math.min(100,Math.floor(current/total*100));play.style.setProperty('--load',percent/100);label.textContent=current>=total?'正在启动游戏…':`${verb} ${percent}%`;}
-  },onExit:()=>location.reload()});
-  document.getElementById('launch').hidden=true;canvas.focus();document.body.dataset.gameReady='true';fitGame();
-  navigator.serviceWorker?.controller?.postMessage({type:'prune-game-cache'});
- }catch(error){fail(error);}
-});
-function fail(error){console.error(error);failed=true;status.textContent='游戏未能加载，请检查网络后重试。';const output=document.getElementById('error');output.hidden=false;output.textContent=String(error.message||error);play.disabled=false;play.classList.remove('loading');play.setAttribute('aria-busy','false');label.textContent='重新载入';}
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#11171c" />
+    <title>REDLINE · 公路狂徒 — 落日海岬</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
+    />
+    <script type="module" crossorigin src="./assets/index-DeFQvgxs.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CYj6sMT7.css">
+  </head>
+  <body data-phase="loading">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="audio" viewBox="0 0 24 24">
+          <path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8M19 5q7 7 0 14" />
+        </symbol>
+        <symbol id="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 9l6 6m0-6-6 6" /></symbol>
+        <symbol id="max" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></symbol>
+        <symbol id="halt" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></symbol>
+        <symbol id="step" viewBox="0 0 24 24">
+          <path d="m4 4 7 8-7 8m9-16 7 8-7 8" stroke-width="3" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8" stroke-width="3" /></symbol>
+        <symbol id="zap" viewBox="0 0 24 24">
+          <path d="M14 2 4 14h7l-1 8 10-12h-7z" fill="currentColor" />
+        </symbol>
+        <symbol id="punch" viewBox="0 0 24 24">
+          <path
+            d="M4 13V7a2 2 0 0 1 4 0v4-6a2 2 0 0 1 4 0v6-5a2 2 0 0 1 4 0v5-3a2 2 0 0 1 4 0v7l-3 6H8l-5-7q-1-4 2-3l5 3h4"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <canvas id="track"></canvas>
+    <div class="shade"></div>
+    <div id="damage"></div>
+    <header>
+      <div class="brand"><i></i><i></i><i></i><strong>公路狂徒</strong></div>
+      <nav>
+        <button id="sound" aria-label="关闭声音">
+          <svg><use href="#audio" /></svg>
+        </button>
+        <button id="fullscreen" aria-label="切换全屏">
+          <svg><use href="#max" /></svg>
+        </button>
+        <button id="pause" aria-label="暂停">
+          <svg><use href="#halt" /></svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="load">
+        <b>REDLINE</b><span id="loadText">正在准备赛道</span>
+        <div class="loader"></div>
+      </div>
+      <section id="intro">
+        <div class="eyebrow"><i></i>PACIFIC COAST &nbsp; / &nbsp; 01</div>
+        <h1>REDLINE</h1>
+        <div class="route"><strong>落日海岬</strong><em></em><span>200 M</span>短程冲刺</div>
+        <button class="cta" id="start">
+          <span>开始比赛</span><svg><use href="#step" /></svg>
+        </button>
+        <div class="touchTip">自动油门 · 左手转向 · 右手攻击和加速</div>
+        <p id="record"></p>
+      </section>
+      <section id="hold">
+        <div class="eyebrow"><i></i>PAUSED</div>
+        <h2>比赛暂停</h2>
+        <button class="cta" id="resume">
+          <span>继续比赛</span><svg><use href="#step" /></svg>
+        </button>
+        <div class="more">
+          <button id="restart">重新开始</button><button data-back>返回主界面</button>
+        </div>
+      </section>
+      <section id="end">
+        <div class="eyebrow"><i></i>FINISH &nbsp; / &nbsp; 200 M</div>
+        <h2 id="result"></h2>
+        <div class="summary">
+          <div>完赛时间<b id="finalTime"></b></div>
+          <div>最高时速<b id="peak"></b></div>
+          <div>命中<b id="hits"></b></div>
+        </div>
+        <button class="cta" id="again">
+          <span>再来一场</span><svg><use href="#step" /></svg>
+        </button>
+        <div class="more"><button data-back>返回主界面</button></div>
+      </section>
+    </main>
+    <footer>
+      <div id="keys">
+        <span><kbd>W</kbd>油门</span><span><kbd>A</kbd><kbd>D</kbd>转向</span
+        ><span><kbd>S</kbd>刹车</span><span><kbd>SPACE</kbd>攻击</span><span><kbd>SHIFT</kbd>冲刺</span>
+      </div>
+      <span id="padKeys">RT 油门　左摇杆 转向　LT 刹车　A 攻击　RB 冲刺　Start 开始 / 暂停</span>
+      <a href="./coast-credits.html" target="_blank" rel="noopener">制作与授权</a>
+    </footer>
+    <div id="hud">
+      <div class="rank"><b id="pos">4</b> / 4</div>
+      <div class="distance">
+        <time id="time">0.000</time>
+        <div class="rail"><i id="routeFill"></i></div>
+        <span id="left">200 M</span>
+      </div>
+      <div class="meter">
+        <b id="speed">0</b> KM/H
+        <div class="rail"><i id="fuel"></i></div>
+        <small>BOOST</small>
+      </div>
+      <div id="cue"></div>
+      <div id="toast"></div>
+      <div id="fight"></div>
+    </div>
+    <div id="touch">
+      <div>
+        <button data-input="left" aria-label="左转">
+          <svg><use href="#arrow" /></svg></button
+        ><button data-input="right" aria-label="右转">
+          <svg style="transform: rotate(180deg)"><use href="#arrow" /></svg>
+        </button>
+      </div>
+      <div>
+        <button data-input="brake">刹车</button
+        ><button data-input="attack" aria-label="攻击">
+          <svg><use href="#punch" /></svg></button
+        ><button data-input="boost" aria-label="冲刺">
+          <svg><use href="#zap" /></svg>
+        </button>
+      </div>
+    </div>
+    <div id="rotate">请横屏骑行</div>
+    <div id="stats" hidden></div>
+  </body>
 </html>
-
