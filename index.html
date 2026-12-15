@@ -12,8 +12,8 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-DeFQvgxs.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CYj6sMT7.css">
+    <script type="module" crossorigin src="./assets/index-DTychCsA.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DT9KNfYt.css">
   </head>
   <body data-phase="loading">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -30,6 +30,10 @@
         <symbol id="arrow" viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8" stroke-width="3" /></symbol>
         <symbol id="zap" viewBox="0 0 24 24">
           <path d="M14 2 4 14h7l-1 8 10-12h-7z" fill="currentColor" />
+        </symbol>
+        <symbol id="shield" viewBox="0 0 24 24">
+          <path d="M12 2 3.6 5v6.8Q4 18 12 22q8-4 8.4-10.2V5z" />
+          <path d="m8 12 2.4 2.4 5.2-5.2" />
         </symbol>
         <symbol id="punch" viewBox="0 0 24 24">
           <path
@@ -61,13 +65,13 @@
         <div class="loader"></div>
       </div>
       <section id="intro">
-        <div class="eyebrow"><i></i>PACIFIC COAST &nbsp; / &nbsp; 01</div>
+        <div class="eyebrow"><i></i>COSTA ROSSA &nbsp; / &nbsp; 01</div>
         <h1>REDLINE</h1>
         <div class="route"><strong>落日海岬</strong><em></em><span>200 M</span>短程冲刺</div>
         <button class="cta" id="start">
           <span>开始比赛</span><svg><use href="#step" /></svg>
         </button>
-        <div class="touchTip">自动油门 · 左手转向 · 右手攻击和加速</div>
+        <div class="touchTip">自动油门 · 手动过弯 · 急弯前点刹</div>
         <p id="record"></p>
       </section>
       <section id="hold">
@@ -88,6 +92,7 @@
           <div>最高时速<b id="peak"></b></div>
           <div>命中<b id="hits"></b></div>
         </div>
+        <p id="report"></p>
         <button class="cta" id="again">
           <span>再来一场</span><svg><use href="#step" /></svg>
         </button>
@@ -97,9 +102,12 @@
     <footer>
       <div id="keys">
         <span><kbd>W</kbd>油门</span><span><kbd>A</kbd><kbd>D</kbd>转向</span
-        ><span><kbd>S</kbd>刹车</span><span><kbd>SPACE</kbd>攻击</span><span><kbd>SHIFT</kbd>冲刺</span>
+        ><span><kbd>S</kbd>刹车</span><span><kbd>SPACE</kbd>攻击</span><span><kbd>K</kbd>格挡</span
+        ><span><kbd>SHIFT</kbd>冲刺</span>
       </div>
-      <span id="padKeys">RT 油门　左摇杆 转向　LT 刹车　A 攻击　RB 冲刺　Start 开始 / 暂停</span>
+      <span id="padKeys"
+        >RT 油门　左摇杆 转向　LT 刹车　A 攻击　LB 格挡　RB 冲刺　Start 开始 / 暂停</span
+      >
       <a href="./coast-credits.html" target="_blank" rel="noopener">制作与授权</a>
     </footer>
     <div id="hud">
@@ -110,10 +118,24 @@
         <span id="left">200 M</span>
       </div>
       <div class="meter">
-        <b id="speed">0</b> KM/H
+        <i id="gear"></i><b id="speed">0</b> KM/H
         <div class="rail"><i id="fuel"></i></div>
         <small>BOOST</small>
       </div>
+      <canvas id="map" width="400" height="195"></canvas>
+      <div id="bend">
+        <svg viewBox="0 0 24 24"><path d="M6 21v-9q0-6 6-6h8m-5-4 5 4-5 5" stroke-width="3" /></svg
+        ><span></span>
+      </div>
+      <div id="state">
+        <div>
+          <svg><use href="#shield" /></svg><b id="hp">100</b>
+          <div class="rail"><i id="balance"></i></div>
+        </div>
+        <div class="rail"><i id="reserve"></i></div>
+      </div>
+      <div id="remount"></div>
+      <div id="recover"><span>摔车</span><b></b></div>
       <div id="cue"></div>
       <div id="toast"></div>
       <div id="fight"></div>
@@ -127,7 +149,9 @@
         </button>
       </div>
       <div>
-        <button data-input="brake">刹车</button
+        <button data-input="guard" aria-label="格挡">
+          <svg><use href="#shield" /></svg></button
+        ><button data-input="brake">刹车</button
         ><button data-input="attack" aria-label="攻击">
           <svg><use href="#punch" /></svg></button
         ><button data-input="boost" aria-label="冲刺">
