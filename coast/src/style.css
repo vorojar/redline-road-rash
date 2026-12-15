@@ -948,3 +948,201 @@ time {
     animation: none;
   }
 }
+
+#guideButton {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+  padding: 0.58em 0.72em;
+  color: var(--gold);
+  border: 1px solid #ffc13475;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  background: #0d121b99;
+}
+#guideButton:hover {
+  background: #13161c;
+  border-color: currentColor;
+}
+footer a {
+  margin-left: 1.65em;
+}
+#guide {
+  width: min(640px, 88vw);
+  max-height: 94dvh;
+  background: linear-gradient(115deg, #121e2b, #090e16);
+  color: white;
+  padding: clamp(18px, 4vh, 44px) clamp(24px, 3vw, 48px);
+  border: 1px solid #8097b966;
+  border-top: 3px solid var(--gold);
+  box-shadow: 0 1em 5em #03070cb0;
+  font-size: clamp(15px, 2.15vh, 20px);
+  touch-action: pan-y;
+}
+#guide * {
+  touch-action: pan-y;
+}
+#guide::backdrop {
+  background: #010711ab;
+  backdrop-filter: blur(6px);
+}
+#guide h2 {
+  font-size: min(7vh, 6vw);
+  margin-bottom: 0.35em;
+}
+#guide p {
+  margin: 0.5em 0;
+  color: #dbe5f2;
+  line-height: 1.32;
+}
+#guideList {
+  margin: 1.15em 0;
+  border-bottom: 1px solid #fff2;
+}
+#guideList > div {
+  display: grid;
+  grid-template-columns: 2em 6.1em 1fr;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.92em 0;
+  border-top: 1px solid #fff2;
+}
+#guideList svg {
+  width: 1.86em;
+  height: 1.86em;
+  color: var(--item);
+}
+#guideList b {
+  font: italic 800 1.08em var(--type);
+  color: var(--item);
+  text-transform: uppercase;
+}
+#closeGuide {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #fff5;
+  display: grid;
+  place-items: center;
+}
+#equipped,
+#gearNote {
+  position: absolute;
+  left: var(--mx);
+  top: calc(var(--my) + clamp(48px, 4.9vw, 84px) + 2.06em);
+  font: 600 clamp(15px, 1.22vw, 22px)/1 var(--type);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#equipped {
+  border-left: 0.19em solid var(--item);
+  background: linear-gradient(100deg, #0a111eed 20%, #090d1bd6 63%, #090d1b00);
+  padding: 0.46em 1.7em 0.5em 0.46em;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  pointer-events: none;
+}
+#equipped svg {
+  width: 2.1em;
+  height: 2.1em;
+  color: var(--item);
+}
+#equipped b {
+  font: italic 800 1.06em/1 var(--type);
+  letter-spacing: 0.032em;
+  color: var(--item);
+}
+#equipped small {
+  display: block;
+  font-size: 0.76em;
+  letter-spacing: 0.06em;
+  margin-top: 0.19em;
+}
+#charges {
+  display: flex;
+  gap: 4px;
+  margin-top: 0.32em;
+  transform: skewX(-13deg);
+}
+#charges i {
+  height: 0.26em;
+  background: #ffffff38;
+  flex: 1;
+}
+#charges .full {
+  background: var(--item);
+  box-shadow: 0 0 0.23em var(--item);
+}
+#gearNote {
+  margin-top: 4.47em;
+  letter-spacing: 0.12em;
+  font-style: italic;
+  text-shadow:
+    0 1px 4px #000,
+    0 0 4px #000;
+}
+#equipped[hidden] + #gearNote {
+  margin-top: 0.35em;
+}
+#haul {
+  margin: 0;
+  color: #d5e4f5;
+  font: 600 clamp(12px, 1.17vw, 19px)/1.1 var(--type);
+  white-space: pre;
+  letter-spacing: 0.04em;
+}
+@media (max-height: 550px) {
+  #equipped,
+  #gearNote {
+    top: calc(var(--my) + 64px);
+    font-size: 12px;
+  }
+  #guide {
+    padding: 14px 22px;
+    font-size: 14px;
+  }
+  #guide .eyebrow {
+    display: none;
+  }
+  #guideList {
+    margin: 0.67em 0;
+  }
+  #guideList > div {
+    padding: 0.56em 0;
+  }
+  #guideButton {
+    font-size: 11px;
+  }
+  #haul {
+    font-size: 11px;
+  }
+}
+@media (max-width: 740px) {
+  footer a {
+    margin-left: 0.4em;
+  }
+  #guideButton {
+    padding: 0.6em 0.45em;
+  }
+  #guideButton svg {
+    display: none;
+  }
+}
+@media (max-height: 360px) {
+  #end h2 {
+    margin: 0.1em 0;
+  }
+  #guideList > div {
+    padding: 0.36em 0;
+  }
+  #end #report {
+    margin: 0.38em 0;
+  }
+}

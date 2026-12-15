@@ -1,3 +1,5 @@
+import { showGear } from './gear-ui'
+import { gearInfo } from './gear'
 import { junction } from './layout'
 import { at, heading } from './road'
 import { LENGTH, type Sprint } from './race'
@@ -39,6 +41,15 @@ function drawMap(r: Sprint) {
     g.strokeStyle = '#fbe3ad'
     g.stroke()
   }
+  for (const item of r.gear.items) {
+    if (item.s < r.you.s || item.s > station + 210) continue
+    const [x, y] = coords(item.s, item.x * 4)
+    g.fillStyle = gearInfo[item.gear.kind].color
+    g.strokeStyle = '#0a0b1b'
+    g.lineWidth = 2
+    g.fillRect(x - 4, y - 4, 8, 8)
+    g.strokeRect(x - 4, y - 4, 8, 8)
+  }
   for (const b of [...r.pack, r.you]) {
     const point = b.fall?.position
     const [x, y] = project(point?.x ?? b.worldX, point?.z ?? b.worldZ)
@@ -74,6 +85,7 @@ const turn = el('bend'),
 export function gauges(r: Sprint, inputs: Inputs) {
   const b = r.bend,
     p = r.you
+  showGear(r)
   drawMap(r)
   const racing = r.phase === 'run' && r.time > 0.5 && !p.fall
   const reverse = p.v < -0.05
@@ -129,7 +141,7 @@ export function gauges(r: Sprint, inputs: Inputs) {
   const fight = el('fight')
   const nextKick = r.assisted && r.comboLife > 0 && r.combo % 2 === 1
   const hint = threat
-    ? guard + ' Block'
+    ? guard + (threat.gear ? ' Block to steal' : ' Block')
     : p.counter > 0
       ? strike + ' Counter'
       : strike + (nextKick ? ' Kick' : ' Attack')

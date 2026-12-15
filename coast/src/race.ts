@@ -1,3 +1,5 @@
+import { HangingChain } from './gear-motion.ts'
+import { GearRace, freshGear, type Gear, type GearCue, type Kind } from './gear.ts'
 import { pace, boostSpeed } from './powertrain.ts'
 import { strikeContact } from './contact.ts'
 import type { Vector3 } from 'three'
@@ -25,6 +27,7 @@ export const control = () => ({
 })
 export type Controls = ReturnType<typeof control>
 export type Cue =
+  | GearCue
   | 'beep'
   | 'go'
   | 'swish'
@@ -39,7 +42,12 @@ export type Cue =
   | 'fall'
   | 'wake'
 export { STEP }
-const bike = (s: number, x: number) => ({
+const bike = (s: number, x: number, kind?: Kind) => ({
+  gear: kind ? freshGear(kind) : null,
+  acquired: -10,
+  chain: null as HangingChain | null,
+  swingGear: null as Gear | null,
+  rush: 0,
   s,
   x,
   v: 0,
@@ -55,7 +63,7 @@ const bike = (s: number, x: number) => ({
   compression: 0,
   travel: 0,
   unstable: 0,
-  posture: stance(),
+  posture: { ...stance(), carry: kind ? 1 : 0 },
   steer: 0,
   tilt: 0,
   pitch: 0,
@@ -94,8 +102,10 @@ const windup = 0.46
 export class Sprint {
   assisted: boolean
   distance: number
+  gear: GearRace
   constructor(assisted = true, distance = LENGTH) {
     this.distance = distance
+    this.gear = new GearRace(distance)
     this.assisted = assisted
   }
   combo = 0
@@ -122,7 +132,7 @@ export class Sprint {
   roll = 0
   coast = 0
   you = bike(0, 0.65)
-  pack = [bike(0.78, -0.64), bike(3.6, 2.88), bike(6.2, -2.92)]
+  pack = [bike(0.78, -0.64, 'wood'), bike(3.6, 2.88, 'iron'), bike(6.2, -2.92, 'chain')]
   cars: Car[] = [
     { s: 73, x: 3.56, v: 7.1 },
     { s: 151, x: -3.83, v: -11 },
@@ -140,7 +150,7 @@ export class Sprint {
   falls = 0
   blocks = 0
   knockouts = 0
-  burst = { at: -10, s: 0, x: 0, y: 0, side: 0 }
+  burst = { effect: null as Kind | null, at: -10, s: 0, x: 0, y: 0, side: 0 }
   note = ''
   noteLife = 0
   private swingTarget: Bike | undefined = undefined
@@ -211,10 +221,11 @@ export class Sprint {
     this.noteLife = life
   }
   sparks(s: number, x: number, y: number, side: number) {
-    this.burst = { at: this.clock, s, x, y, side }
+    this.burst = { effect: null, at: this.clock, s, x, y, side }
   }
   crash(b: Bike, side: number, velocity?: Hit['velocity']) {
     if (!inPlay(b)) return
+    this.gear.drop(this, b)
     this.field.removeBike(b)
     b.fall = new Tumble(
       this.field,
@@ -336,8 +347,8 @@ export class Sprint {
       if (best >= 0.05) break
     }
     station = selected
-    const home = b.home
-    Object.assign(b, bike(station, clear), { home, v: 7.5, invulnerable: 1.1 })
+    const { home, gear, acquired } = b
+    Object.assign(b, bike(station, clear), { home, gear, acquired, v: 7.5, invulnerable: 1.1 })
     if (b === this.you) {
       this.brakeWarning = false
       this.events.push('wake')
@@ -372,7 +383,7 @@ export class Sprint {
     const radius = Math.abs(curvature(b.s + b.v * 0.41))
     const express = b.s > 191
     const limit = express
-      ? pace(b.s, b.v) + [0.6, 1.2, -0.4][i]
+      ? pace(b.s, b.v, b.rush > 0) + [0.6, 1.2, -0.4][i]
       : Math.min([32, 33, 31][i], Math.sqrt([9.3, 10.2, 9.8][i] / Math.max(radius, 0.0001)))
     const gap = p.s - b.s
     const pursuit =
@@ -454,6 +465,7 @@ export class Sprint {
       target.stamina = Math.max(0, target.stamina - 0.23)
       b.shove = -dir * (perfect ? 3.2 : 1.2)
       if (perfect) {
+        this.gear.steal(this, b, target, true)
         target.counter = 0.92
         b.cool = 1.22
         b.hit = 0.4
@@ -467,9 +479,11 @@ export class Sprint {
     target.shove = dir * (counter ? 9 : playerStrike ? (b.kick ? 6 : 2.3) : 5)
     target.hit = 0.47
     target.swing = 0
+    const bonus = this.gear.bonus(this, b, target)
     target.balance = Math.max(
       0,
-      target.balance - (counter ? 100 : b === this.you ? 52 : this.assisted ? 24 : 36),
+      target.balance -
+        (counter ? 100 : b === this.you ? 52 : this.assisted ? 24 : 36) * (bonus.armor ? 0.54 : 1),
     )
     target.v *= counter ? 0.53 : playerStrike && !b.kick ? 0.97 : 0.89
     this.shake = 0.46
@@ -478,7 +492,7 @@ export class Sprint {
       this.hits++
       this.fuel = Math.min(1, this.fuel + 0.11)
       this.combo = this.comboLife > 0 ? this.combo + 1 : 1
-      this.comboLife = 1.45
+      this.comboLife = bonus.chain ? 2.65 : 1.45
       this.notify(
         (counter ? 'Counter' : b.kick ? 'Kick' : 'Punch') +
           (this.combo > 1 ? ' · ' + this.combo + '-hit combo' : ' landed'),
@@ -490,6 +504,7 @@ export class Sprint {
     }
     if (target.balance === 0) {
       if (target === this.you) this.crashLabel = this.lastContact = 'Lost balance'
+      this.gear.steal(this, target, b, false)
       this.crash(target, dir)
       if (b === this.you) {
         this.knockouts++
@@ -515,6 +530,11 @@ export class Sprint {
     this.clock += dt
     if (this.phase === 'grid') return
     if (this.phase === 'count') {
+      for (const b of this.pack)
+        if (b.gear?.kind === 'chain') {
+          b.chain ??= new HangingChain()
+          b.chain.update(b, this.clock, dt)
+        }
       const before = Math.ceil(this.count / 0.75)
       this.count = approach(this.count, dt)
       if (this.count < 1e-8) {
@@ -563,8 +583,8 @@ export class Sprint {
       }
       this.field.moveCar(car)
     }
-    const previous = this.pack.map((b) => b.s)
     const riders = [p, ...this.pack]
+    const previous = riders.map((b) => b.s)
     for (const [i, b] of riders.entries()) {
       if (b.fall) continue
       if (b.s >= this.distance + 70) {
@@ -573,6 +593,7 @@ export class Sprint {
       }
       b.shove *= Math.exp(-4 * dt)
       if (this.assisted && b === p && p.s > 200 && !b.hit) b.balance = Math.min(100, b.balance + dt * 6)
+      b.rush = approach(b.rush, dt)
       b.cool = approach(b.cool, dt)
       b.hit = approach(b.hit, dt)
       b.stun = approach(b.stun, dt)
@@ -607,7 +628,7 @@ export class Sprint {
         continue
       }
       b.travel += b.v * dt
-      const before = previous[i - 1]
+      const before = previous[i]
       if (i > 0 && before < this.distance && b.s >= this.distance && !Number.isFinite(b.finish))
         b.finish = this.time + (dt * (this.distance - before)) / (b.s - before)
     }
@@ -616,6 +637,7 @@ export class Sprint {
       this.crashLabel = this.lastContact = 'Rear slide'
       this.crash(p, -Math.sign(p.slip))
     }
+    this.gear.collect(this, riders, previous, dt)
     this.passCars(old)
     if (
       (this.assisted ? this.buffer > 0 : c.attack && !this.lastAttack) &&
@@ -631,6 +653,7 @@ export class Sprint {
       p.side = target ? Math.sign(target.x - p.x) : Math.sign(c.steer) || -1
       p.landed = false
       p.aim = null
+      p.swingGear = p.gear
       p.swing = attackTime
       p.cool = 0.55
       this.events.push('swish')
@@ -652,6 +675,8 @@ export class Sprint {
         ) {
           b.aim = null
           b.landed = false
+          b.swingGear = b.gear
+          b.kick = i === 2 && b.s > 200
           b.swing = attackTime + windup
           b.side = -side
           b.cool = 2.35 + i * 0.42
@@ -663,6 +688,10 @@ export class Sprint {
     for (const b of riders) {
       if (!b.landed || this.clock !== this.impactAt) b.swing = approach(b.swing, dt)
       if (!b.fall) animate(b, dt)
+      if (!b.fall && b.gear?.kind === 'chain') {
+        b.chain ??= new HangingChain()
+        b.chain.update(b, this.clock, dt)
+      } else b.chain = null
     }
     if (p.s >= this.distance && old < this.distance && !p.fall && Math.abs(p.x) < 5.7) {
       p.finish = this.time + dt * clamp((this.distance - old) / (p.s - old), 0, 1)

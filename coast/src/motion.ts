@@ -23,6 +23,8 @@ const weight = clip([-0.46, 0], [0.035, -0.35], [0.155, 1], [0.27, 0.92], [0.46,
 const cock = clip([-0.46, 0], [-0.13, 0.45], [0.078, 1], [0.188, 0])
 const jab = clip([0.066, 0], [0.15, 0.29], [0.224, 1], [0.248, 1], [0.347, 0.28], [0.5, 0])
 const chamber = clip([0, 0], [0.12, 1], [0.19, 0.8], [0.238, 0], [0.36, 0.82], [0.5, 0])
+// Vary anticipation and recovery, keeping the common contact pose intact.
+const coil = clip([-0.46, 0], [0.038, 0.5], [0.114, 1], [0.175, 0], [0.29, 0], [0.373, -0.65], [0.5, 0])
 const heel = clip([0.118, 0], [0.167, 0.28], [0.223, 1], [0.268, 1], [0.398, 0])
 const torso = clip([-0.46, 0], [0.063, -0.42], [0.197, 1], [0.267, 0.96], [0.423, -0.095], [0.5, 0])
 const stagger = clip([0, 0], [0.16, 0.16], [0.31, 0.72], [0.4, 1], [0.47, 0])
@@ -35,6 +37,7 @@ export const stance = () => ({
   foot: 1,
   brace: 0,
   guard: 0,
+  carry: 0,
   hang: 0,
   crouch: 0,
   look: 0,
@@ -54,6 +57,7 @@ export function animate(b: Bike, dt: number) {
   a.back = blend(a.back, b.v < -0.08 ? 1 : 0, 11)
   a.foot = blend(a.foot, plant(b.v), b.v > 2 ? 11 : 21)
   a.brace = blend(a.brace, b.braking ? unit(b.v / 6) : 0, 15)
+  a.carry = blend(a.carry, b.gear ? 1 : 0, 21)
   a.guard = blend(a.guard, b.guard > 0 ? 1 : 0, b.hit ? 32 : 24)
   a.hang = blend(a.hang, (-b.tilt * 0.83 + b.steer * 0.23) * unit(abs(b.v) / 8), 9)
   a.crouch = blend(a.crouch, unit(crouch(b.v) - b.pitch * 2.5 - 0.23 * a.guard), 7)
@@ -68,6 +72,10 @@ export function pose(b: Bike, time: number, winning: boolean) {
     extension = b.kick ? heel(phase) : jab(phase),
     transfer = weight(phase),
     rotation = torso(phase)
+  const flair = b.swing > 0 ? coil(phase) : 0
+  const spring = b.swingGear?.kind === 'wood' ? flair : 0
+  const snapBack = b.swingGear?.kind === 'chain' ? flair : 0
+  const shield = b.gear?.kind === 'iron' ? a.guard : 0
   const recoil = stagger(b.hit),
     whiplash = snap(b.hit) * (b.zone === 'head' ? 1.3 : b.zone === 'lower' ? 0.48 : 1),
     mount = remount(1.1 - b.invulnerable),
@@ -90,7 +98,8 @@ export function pose(b: Bike, time: number, winning: boolean) {
   const twist =
     b.side * rotation * (b.kick ? -0.39 : 0.37) +
     b.hurtSide * (b.zone === 'lower' ? -0.32 : 0.51) * recoil +
-    b.guardSide * 0.33 * a.guard -
+    b.guardSide * (0.33 * a.guard + 0.1 * shield) +
+    b.side * (0.17 * snapBack - 0.11 * spring) -
     0.13 * inside -
     0.35 * a.back
   const shoulders = new V(
@@ -100,7 +109,9 @@ export function pose(b: Bike, time: number, winning: boolean) {
       0.043 * a.foot,
     1.38 +
       0.04 * a.foot +
-      0.045 * a.brace -
+      0.045 * a.brace +
+      0.059 * spring -
+      0.046 * snapBack -
       0.172 * low +
       breath -
       0.09 * recoil +
@@ -134,12 +145,24 @@ export function pose(b: Bike, time: number, winning: boolean) {
   function limb(k: number) {
     const start = shoulders.clone().add(new V(k * 0.206, -0.025, 0).applyAxisAngle(up, twist))
     const hand = new V(k * 0.308, 0, 0.122).applyAxisAngle(up, -b.fork).add(new V(0, 1.256, -0.43))
+    // Carry with the right glove. The other glove stays on its original
+    // target. Blend in and out of the pose on collection or depletion.
+    if (k === 1 && a.carry > 0) {
+      const grip = start.clone().add(new V(0.329, 0.095 + 0.038 * a.brace, -0.235))
+      hand.lerp(grip, a.carry * (0.36 + 0.64 * unit(abs(b.v) / 14)))
+    }
     if (k === b.side && !b.kick) {
       hand.lerp(start.clone().add(new V(k * 0.105, 0.159, -0.14)), wind)
+      hand.y += 0.082 * spring - 0.08 * snapBack
+      hand.z += 0.145 * snapBack
       const direction = b.aim ? b.aim.clone().sub(start) : new V(k, 0.12, -0.1)
       hand.lerp(start.clone().add(direction.setLength(0.59)), extension)
     }
-    if (k === b.guardSide) hand.lerp(neck.clone().add(new V(k * 0.205, 0.2, -0.118)), a.guard)
+    if (k === b.guardSide)
+      hand.lerp(
+        neck.clone().add(new V(k * 0.205, 0.2 + 0.054 * shield, -0.118 - 0.06 * shield)),
+        a.guard,
+      )
     hand.lerp(start.clone().add(new V(k * 0.4, 0.012, -0.109)), recoil * 0.79)
     if (k < 0) hand.lerp(start.clone().add(new V(-0.16, 0.52, 0.084)), victory)
     hand.sub(start).clampLength(0.1, 0.59).add(start)
@@ -155,6 +178,8 @@ export function pose(b: Bike, time: number, winning: boolean) {
     foot.lerp(ground, max(k < 0 ? a.foot : a.back, mount * 0.76))
     if (k === b.side && b.kick) {
       foot.lerp(thigh.clone().add(new V(k * 0.32, -0.13, -0.22)), chamber(phase))
+      foot.y += 0.11 * spring + 0.065 * snapBack
+      foot.z += 0.18 * snapBack
       const direction = b.aim ? b.aim.clone().sub(thigh) : new V(k, 0.03, -0.14)
       foot.lerp(thigh.clone().add(direction.setLength(0.845)), extension)
     }
@@ -171,7 +196,16 @@ export function pose(b: Bike, time: number, winning: boolean) {
       -0.1 + (b.kick && k === b.side ? chamber(phase) * 0.92 : 0),
       -1,
     )
-    return { start, hand, armPole, thigh, foot, kneePole }
+    const holding = k === 1 && !!b.gear
+    const gripAxis = new V(-k, 0, 0)
+    if (holding) {
+      const elbow = bend(start, hand, 0.312, 0.281, armPole)
+      const arm = hand.clone().sub(elbow).normalize()
+      gripAxis.set(0.58, 1, 0.14).projectOnPlane(arm)
+      if (gripAxis.lengthSq() < 0.01) gripAxis.set(0, 0, 1).projectOnPlane(arm)
+      gripAxis.normalize()
+    }
+    return { start, hand, armPole, thigh, foot, kneePole, gripAxis, holding }
   }
   return { hips, shoulders, neck, head, look, twist, extension, limb }
 }

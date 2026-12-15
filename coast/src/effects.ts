@@ -1,3 +1,4 @@
+import { gearInfo } from './gear'
 import * as T from 'three/webgpu'
 import { at, heading } from './road'
 import { light, yellowLight } from './paint'
@@ -21,6 +22,18 @@ export function impacts(scene: T.Scene) {
   )
   streaks.frustumCulled = false
   scene.add(streaks)
+  const halo = new T.Mesh(
+    new T.RingGeometry(0.75, 1, 6),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: T.DoubleSide,
+    }),
+  )
+  const echo = new T.Mesh(new T.RingGeometry(0.9, 1, 32), halo.material)
+  streaks.add(halo, echo)
   const glow = light(streaks, yellowLight, 0.47, 0.47, 1)
   return (race: Sprint) => {
     const b = race.burst,
@@ -29,6 +42,18 @@ export function impacts(scene: T.Scene) {
     if (!streaks.visible) return
     streaks.position.copy(at(b.s, b.x, b.y))
     streaks.rotation.y = -heading(b.s)
+    const hue = b.effect ? gearInfo[b.effect].color : '#ffc162'
+    streaks.material.color.set(hue)
+    glow.material.color.set(b.effect ? hue : '#ffffff')
+    halo.visible = b.effect === 'iron'
+    echo.visible = !!b.effect
+    const radius = 0.08 + age * 3.86
+    halo.material.color.set(hue)
+    halo.scale.setScalar(radius * 0.83)
+    halo.rotation.z = age * 4
+    echo.scale.set(radius, b.effect === 'wood' ? radius * 0.56 : radius, 1)
+    echo.rotation.z = b.side * 0.65
+    halo.material.opacity = Math.max(0, 0.93 - age * 4.8)
     glow.material.opacity = Math.max(0, 1.35 - age * 16)
     streaks.material.opacity = 1 - age / 0.216
     for (let i = 0; i < count; i++) {

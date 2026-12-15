@@ -1,3 +1,5 @@
+import { setupGuide } from './gear-ui'
+import { roadGear } from './gear-view'
 import * as T from 'three/webgpu'
 import { pass, screenUV, uniform, vec2, vec4, smoothstep, float } from 'three/tsl'
 import { Sprint, clamp, damp, LENGTH, STEP } from './race'
@@ -31,6 +33,7 @@ if (assisted) {
   document.querySelector('.route')!.lastChild!.textContent = 'Assisted'
   document.querySelector('[data-input="attack"]')!.setAttribute('aria-label', 'Punch / Kick')
 }
+const guide = setupGuide()
 const audio = new Sound()
 let race = new Sprint(assisted),
   peak = 0
@@ -45,7 +48,7 @@ if (!practice)
     /* storage disabled, keep the session time */
   }
 function start() {
-  if (!ready || innerHeight > innerWidth) return
+  if (guide.open || !ready || innerHeight > innerWidth) return
   audio.unlock()
   race.start()
   peak = 0
@@ -58,6 +61,7 @@ function suspend() {
   audio.update(race, false)
 }
 function pause() {
+  if (guide.open) return
   if (race.phase === 'pause' && innerWidth >= innerHeight) {
     race.resume()
     inputs.clear()
@@ -115,6 +119,7 @@ function ui() {
       text('peak', Math.round(peak * 3.6) + ' km/h')
       text('hits', String(r.hits))
       text('report', `Blocks ${r.blocks}   ·   KOs ${r.knockouts}   ·   Crashes ${r.falls}`)
+      text('haul', `Gear pickups ${r.gear.collected}   ·   Steals ${r.gear.steals}`)
       if (r.time < record) {
         record = r.time
         if (!practice)
@@ -191,8 +196,9 @@ async function init() {
   resize()
   window.addEventListener('resize', resize)
   await document.fonts.load('italic 800 40px "Barlow Condensed"')
-  const [world, actors] = await Promise.all([scenery(scene, low), garage(scene)])
+  const [world, actors] = await Promise.all([scenery(scene, low), garage(scene, reduced)])
   text('loadText', 'Warming up engines')
+  const pickups = roadGear(scene, reduced)
   const tracks = skidMarks(scene)
   const spray = trails(scene, low),
     sparks = impacts(scene),
@@ -242,6 +248,7 @@ async function init() {
       s = p.s + race.coast,
       x = p.x,
       t = race.clock
+    pickups(race)
     actors(race)
     sparks(race)
     spray(race)
@@ -361,6 +368,7 @@ async function init() {
     const dt = Math.max(0, (now - last) / 1000)
     last = now
     const h = Math.min(0.1, dt)
+    if (guide.open && inputs.previousBack) guide.close()
     const c = inputs.read()
     document.body.classList.toggle('gamepad', inputs.gamepad && !inputs.touch)
     const freeze = race.phase === 'run' ? Math.min(h, race.hitStop) : 0

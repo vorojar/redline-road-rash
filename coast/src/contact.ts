@@ -10,7 +10,7 @@ export function rideHeight(b: Bike, s: number, roll: number) {
   return { curb, bounce, height: 0.105 * (1 - Math.cos(roll)) + bounce + curb }
 }
 
-function frame(b: Bike) {
+export function riderFrame(b: Bike) {
   const q = new Quaternion().setFromEuler(new Euler(Math.atan(grade(b.s)), -heading(b.s), 0, 'YXZ'))
   const origin = at(b.s, b.x).add(new V(0, rideHeight(b, b.s, b.tilt).height, 0).applyQuaternion(q))
   q.multiply(new Quaternion().setFromEuler(new Euler(-b.pitch, -b.yaw, b.tilt, 'YXZ')))
@@ -22,8 +22,8 @@ function frame(b: Bike) {
 
 // Transform the striker into the defender's skeleton space. All radii are metres.
 export function strikeContact(b: Bike, target: Bike, time: number) {
-  const from = frame(b),
-    to = frame(target)
+  const from = riderFrame(b),
+    to = riderFrame(target)
   const victim = pose(target, time, false)
   const near = victim.limb(-b.side)
   const elbow = bend(near.start, near.hand, 0.312, 0.281, near.armPole)

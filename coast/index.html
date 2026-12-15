@@ -39,6 +39,21 @@
             d="M4 13V7a2 2 0 0 1 4 0v4-6a2 2 0 0 1 4 0v6-5a2 2 0 0 1 4 0v5-3a2 2 0 0 1 4 0v7l-3 6H8l-5-7q-1-4 2-3l5 3h4"
           />
         </symbol>
+        <symbol id="wood" viewBox="0 0 32 32">
+          <path d="M4 26 16 11 24 4q3-2 5 1t-1 5l-8 8-13 11z" fill="currentColor" stroke-width="1.5" />
+          <path d="m10 20 3 3m0-7 4 4m3-13 6 6" stroke="#372116" />
+        </symbol>
+        <symbol id="iron" viewBox="0 0 32 32">
+          <path d="M3 25 24 3l5 5L8 30z" fill="currentColor" stroke-width="1.5" />
+          <path d="M5 25 25 5" stroke="#fff" stroke-width="1.5" />
+          <path d="m8 21 4 4m-1-7 4 4m5-14 4 4" stroke="#103349" />
+        </symbol>
+        <symbol id="chain" viewBox="0 0 32 32">
+          <path
+            d="m20 15 6-6a4 4 0 0 0-6-6l-6 6q-3 3 0 6m-2 2-6 6a4 4 0 0 0 6 6l6-6q3-3 0-6m-7 4 10-10"
+            stroke-width="3.6"
+          />
+        </symbol>
       </defs>
     </svg>
     <canvas id="track"></canvas>
@@ -94,6 +109,7 @@
           <div>Hits<b id="hits"></b></div>
         </div>
         <p id="report"></p>
+        <p id="haul"></p>
         <button class="cta" id="again">
           <span>Race Again</span><svg><use href="#step" /></svg>
         </button>
@@ -118,8 +134,21 @@
         >RT Throttle · LS Steer · LT Brake / Reverse · X Drift · Y Reset · A Attack · LB Block · RB
         Boost · Start to pause</span
       >
+      <button id="guideButton" aria-haspopup="dialog">
+        <svg><use href="#chain" /></svg>Gear Guide
+      </button>
       <a href="./coast-credits.html" target="_blank" rel="noopener">Credits</a>
     </footer>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <div class="eyebrow"><i></i>REDLINE</div>
+      <h2 id="guideTitle">Gear Guide</h2>
+      <button id="closeGuide" aria-label="Close gear guide" autofocus>
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+      <p>Ride through a ring to equip gear. Each bar gives you one charge.</p>
+      <div id="guideList"></div>
+      <p>Time a perfect block to swap gear with a rival. Crash and you drop yours.</p>
+    </dialog>
     <div id="hud">
       <div class="rank"><b id="pos">4</b> / 4</div>
       <div class="distance">
@@ -144,6 +173,14 @@
         </div>
         <div class="rail"><i id="reserve"></i></div>
       </div>
+      <aside id="equipped" hidden>
+        <svg aria-hidden="true"><use /></svg>
+        <div>
+          <b></b><small></small>
+          <div id="charges"></div>
+        </div>
+      </aside>
+      <div id="gearNote" role="status"></div>
       <div id="remount"></div>
       <div id="recover"><span>Crash</span><b></b></div>
       <div id="cue"></div>

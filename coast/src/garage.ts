@@ -1,3 +1,4 @@
+import { bikeGear } from './gear-view'
 import { leathers } from './coachwork'
 import { pose as samplePose, bend } from './motion'
 import * as T from 'three/webgpu'
@@ -103,16 +104,8 @@ function poseRig(rider: T.Object3D) {
       airborne(b.fall)
       return
     }
-    const {
-      hips: hip,
-      shoulders: shoulder,
-      neck,
-      head,
-      look,
-      twist,
-      extension,
-      limb,
-    } = samplePose(b, time, finishing)
+    const sample = samplePose(b, time, finishing)
+    const { hips: hip, shoulders: shoulder, neck, head, look, twist, extension, limb } = sample
     const pelvis = up.clone().lerp(shoulder.clone().sub(hip).normalize(), 0.33).normalize()
     set('hips', hip, hip.clone().addScaledVector(pelvis, 0.15), 0.15, twist * 0.23)
     back(
@@ -124,7 +117,7 @@ function poseRig(rider: T.Object3D) {
     set('head', neck, head, 0.37, look)
     for (const k of [-1, 1]) {
       const side = k < 0 ? 'L' : 'R'
-      const { start, hand, armPole, thigh, foot, kneePole } = limb(k)
+      const { start, hand, armPole, thigh, foot, kneePole, gripAxis, holding } = limb(k)
       const elbow = bend(start, hand, 0.312, 0.281, armPole)
       set('upper_arm_' + side, start, elbow, 0.312)
       const dir = hand.clone().sub(elbow).normalize()
@@ -133,9 +126,10 @@ function poseRig(rider: T.Object3D) {
         .applyQuaternion(q.setFromUnitVectors(bones.get('forearm_' + side)!.axis, dir))
         .projectOnPlane(dir)
         .normalize()
-      const desired = new V(-k, 0, 0).projectOnPlane(dir).normalize()
+      const desired = gripAxis.projectOnPlane(dir).normalize()
       const roll =
-        Math.atan2(dir.dot(width.clone().cross(desired)), width.dot(desired)) * (1 - extension)
+        Math.atan2(dir.dot(width.clone().cross(desired)), width.dot(desired)) *
+        (holding ? 1 : 1 - extension)
       set('forearm_' + side, elbow, hand, 0.281, roll * 0.2)
       set('wrist_mid_' + side, elbow, hand, 0.281, roll * 0.65)
       set('wrist_' + side, elbow, hand, 0.281, roll)
@@ -149,6 +143,7 @@ function poseRig(rider: T.Object3D) {
         .multiplyScalar(0.2)
       set('boot_' + side, foot, foot.clone().add(sole), 0.2, -k * (0.1 + kick * 0.52))
     }
+    return sample
   }
 }
 
@@ -210,7 +205,7 @@ function outfit(root: T.Object3D, tint: T.Color, team?: { index: number; number:
   })
 }
 
-export async function garage(scene: T.Scene) {
+export async function garage(scene: T.Scene, reduced: boolean) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [person, motor, sedan] = await Promise.all(
     ['rider', 'ratchet', 'sedan'].map(
@@ -237,6 +232,7 @@ export async function garage(scene: T.Scene) {
       rider = clone(person)
     const pose = poseRig(rider)
     body.add(bike, rider)
+    const showGear = bikeGear(body, reduced)
     const number = ['07', '19', '42', '86'][i]
     outfit(body, new T.Color(color), { number, index: i })
     leathers(rider, new T.Color(color), number, i)
@@ -333,7 +329,12 @@ export async function garage(scene: T.Scene) {
         jet.material.opacity = 1.9 + 0.54 * Math.sin(83 * r.clock)
       }
       lamps(b.braking, i === 0 && r.boosting, b.fork)
-      pose(b, r.phase === 'finish' ? r.roll : r.clock, r.phase === 'finish' && i === 0 && r.place === 1)
+      const sample = pose(
+        b,
+        r.phase === 'finish' ? r.roll : r.clock,
+        r.phase === 'finish' && i === 0 && r.place === 1,
+      )
+      showGear(b, r, sample)
     }
   })
   const cars = ['#0f2531', '#84351f', '#999899'].map((color, id) => {

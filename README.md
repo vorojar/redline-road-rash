@@ -6,6 +6,12 @@ Race three other riders along 3.6 km of coastal road. In Assisted mode, your bik
 
 Finish first for the gold cup or second for the silver cup. Each cup has its own confetti and music. Mute sound from the menu or results screen. With reduced motion enabled on your device, trophies stay still and confetti is off.
 
+## Gear
+
+Ride through a colored ring to equip a handheld bonus. Orange (Wooden Club) refills boost on contact, blue (Iron Bar) reduces balance loss, and purple (Iron Chain) speeds recovery and extends combos. Each bonus has three charges. Punches and kicks still determine contact.
+
+Rivals can collect gear too. A perfect block swaps gear. A knockout can transfer gear to an empty slot. Dropped gear keeps its remaining charges and can be recovered. The chain follows the glove with a fixed-step simulation. Road rings and pickups are arcade effects.
+
 ## Controls
 
 | Action | Keyboard | Gamepad | Phone or tablet in landscape |

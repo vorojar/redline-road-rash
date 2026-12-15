@@ -1,3 +1,4 @@
+import { gearSound, isGearCue } from './gear-sound.ts'
 import { resultFor, type Cup } from './results.ts'
 import { fanfare } from './fanfare.ts'
 import { revs } from './powertrain.ts'
@@ -124,6 +125,16 @@ export class Sound {
   private signal(key: Cue) {
     const a = this.engine
     if (!a || !this.bus) return
+    if (isGearCue(key)) {
+      if (!this.clips.has(key)) {
+        const { rate, samples } = gearSound(key)
+        const clip = a.createBuffer(1, samples.length, rate)
+        clip.getChannelData(0).set(samples)
+        this.clips.set(key, clip)
+      }
+      this.oneShot(key, 1, 1)
+      return
+    }
     if (['beep', 'go', 'finish'].includes(key)) {
       const notes = key === 'finish' ? [523, 659, 783, 1047] : [key === 'go' ? 985 : 493]
       notes.forEach((hz, i) => {
