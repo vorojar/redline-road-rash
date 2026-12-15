@@ -1,0 +1,92 @@
+import type { Cue, Sprint } from './race'
+export class Sound {
+  engine?: AudioContext
+  bus?: GainNode
+  enabled = true
+  clips = new Map<string, AudioBuffer>()
+  loops = new Map<string, { src: AudioBufferSourceNode; volume: GainNode }>()
+  unlock() {
+    if (this.engine) {
+      void this.engine.resume()
+      return
+    }
+    const audio = (this.engine = new AudioContext())
+    const master = (this.bus = audio.createGain())
+    master.gain.value = this.enabled ? 0.67 : 0
+    master.connect(audio.destination)
+    for (const key of ['phantom_idle', 'phantom_high', 'wind', 'crash', 'hit_1', 'swing', 'shift']) {
+      void fetch('./audio/' + key + '.mp3')
+        .then((r) => r.arrayBuffer())
+        .then((b) => audio.decodeAudioData(b))
+        .then((clip) => {
+          this.clips.set(key, clip)
+          if (['phantom_idle', 'phantom_high', 'wind'].includes(key)) {
+            const src = audio.createBufferSource(),
+              volume = audio.createGain()
+            volume.gain.value = 0
+            src.buffer = clip
+            src.loop = true
+            src.connect(volume).connect(master)
+            src.start()
+            this.loops.set(key, { src, volume })
+          }
+        })
+        .catch((err) => console.warn('音频载入失败', key, err))
+    }
+  }
+  toggle() {
+    this.enabled = !this.enabled
+    if (this.bus) this.bus.gain.value = this.enabled ? 0.67 : 0
+  }
+  signal(key: Cue) {
+    const a = this.engine
+    if (!a || !this.bus) return
+    if (['beep', 'go', 'finish'].includes(key)) {
+      const notes = key === 'finish' ? [523, 659, 783, 1047] : [key === 'go' ? 985 : 493]
+      notes.forEach((hz, i) => {
+        const o = a.createOscillator(),
+          vol = a.createGain(),
+          start = a.currentTime + i * 0.1
+        o.frequency.value = hz
+        vol.gain.setValueAtTime(0.17, start)
+        vol.gain.exponentialRampToValueAtTime(0.001, start + (key === 'beep' ? 0.16 : 0.44))
+        o.connect(vol).connect(this.bus!)
+        o.start(start)
+        o.stop(start + 0.52)
+      })
+      return
+    }
+    const clip = this.clips.get(
+      ({ impact: 'hit_1', swish: 'swing', boost: 'shift', pass: 'wind' } as Record<string, string>)[
+        key
+      ] || key,
+    )
+    if (!clip) return
+    const sample = a.createBufferSource()
+    sample.buffer = clip
+    sample.playbackRate.value = key === 'pass' ? 2.7 : 1
+    sample.connect(this.bus)
+    sample.start()
+  }
+  update(r: Sprint, gas: boolean) {
+    const a = this.engine
+    if (!a) return
+    const active = r.phase === 'count' || r.phase === 'run'
+    const speed = r.you.v
+    const gear = Math.min(4, Math.floor(speed / 11))
+    for (const [k, loop] of this.loops) {
+      const rpm = (speed - gear * 7.7) / 19
+      const rate =
+        k === 'wind' ? 0.72 + speed / 71 : k === 'phantom_idle' ? 0.96 + rpm : 0.54 + rpm * 0.82
+      const level =
+        k === 'wind'
+          ? speed / 135
+          : k === 'phantom_idle'
+            ? 0.36 / (1 + speed * 0.16)
+            : (0.08 + Math.min(1, speed / 19) * 0.52) * (gas ? 1 : 0.36)
+      loop.src.playbackRate.setTargetAtTime(rate, a.currentTime, 0.067)
+      loop.volume.gain.setTargetAtTime(active ? level : 0, a.currentTime, 0.056)
+    }
+    while (r.events.length) this.signal(r.events.shift()!)
+  }
+}

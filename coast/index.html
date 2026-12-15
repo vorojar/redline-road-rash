@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#11171c" />
+    <title>REDLINE · 公路狂徒 — 落日海岬</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffc02e' d='M0 27L8 5H14L6 27ZM9 27L17 5H23L15 27ZM18 27L26 5H32L24 27Z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body data-phase="loading">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="audio" viewBox="0 0 24 24">
+          <path d="M3 9v6h4l5 4V5L7 9zM16 8q4 4 0 8M19 5q7 7 0 14" />
+        </symbol>
+        <symbol id="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 9l6 6m0-6-6 6" /></symbol>
+        <symbol id="max" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></symbol>
+        <symbol id="halt" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></symbol>
+        <symbol id="step" viewBox="0 0 24 24">
+          <path d="m4 4 7 8-7 8m9-16 7 8-7 8" stroke-width="3" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8" stroke-width="3" /></symbol>
+        <symbol id="zap" viewBox="0 0 24 24">
+          <path d="M14 2 4 14h7l-1 8 10-12h-7z" fill="currentColor" />
+        </symbol>
+        <symbol id="punch" viewBox="0 0 24 24">
+          <path
+            d="M4 13V7a2 2 0 0 1 4 0v4-6a2 2 0 0 1 4 0v6-5a2 2 0 0 1 4 0v5-3a2 2 0 0 1 4 0v7l-3 6H8l-5-7q-1-4 2-3l5 3h4"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <canvas id="track"></canvas>
+    <div class="shade"></div>
+    <div id="damage"></div>
+    <header>
+      <div class="brand"><i></i><i></i><i></i><strong>公路狂徒</strong></div>
+      <nav>
+        <button id="sound" aria-label="关闭声音">
+          <svg><use href="#audio" /></svg>
+        </button>
+        <button id="fullscreen" aria-label="切换全屏">
+          <svg><use href="#max" /></svg>
+        </button>
+        <button id="pause" aria-label="暂停">
+          <svg><use href="#halt" /></svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="load">
+        <b>REDLINE</b><span id="loadText">正在准备赛道</span>
+        <div class="loader"></div>
+      </div>
+      <section id="intro">
+        <div class="eyebrow"><i></i>PACIFIC COAST &nbsp; / &nbsp; 01</div>
+        <h1>REDLINE</h1>
+        <div class="route"><strong>落日海岬</strong><em></em><span>200 M</span>短程冲刺</div>
+        <button class="cta" id="start">
+          <span>开始比赛</span><svg><use href="#step" /></svg>
+        </button>
+        <div class="touchTip">自动油门 · 左手转向 · 右手攻击和加速</div>
+        <p id="record"></p>
+      </section>
+      <section id="hold">
+        <div class="eyebrow"><i></i>PAUSED</div>
+        <h2>比赛暂停</h2>
+        <button class="cta" id="resume">
+          <span>继续比赛</span><svg><use href="#step" /></svg>
+        </button>
+        <div class="more">
+          <button id="restart">重新开始</button><button data-back>返回主界面</button>
+        </div>
+      </section>
+      <section id="end">
+        <div class="eyebrow"><i></i>FINISH &nbsp; / &nbsp; 200 M</div>
+        <h2 id="result"></h2>
+        <div class="summary">
+          <div>完赛时间<b id="finalTime"></b></div>
+          <div>最高时速<b id="peak"></b></div>
+          <div>命中<b id="hits"></b></div>
+        </div>
+        <button class="cta" id="again">
+          <span>再来一场</span><svg><use href="#step" /></svg>
+        </button>
+        <div class="more"><button data-back>返回主界面</button></div>
+      </section>
+    </main>
+    <footer>
+      <div id="keys">
+        <span><kbd>W</kbd>油门</span><span><kbd>A</kbd><kbd>D</kbd>转向</span
+        ><span><kbd>S</kbd>刹车</span><span><kbd>SPACE</kbd>攻击</span><span><kbd>SHIFT</kbd>冲刺</span>
+      </div>
+      <span id="padKeys">RT 油门　左摇杆 转向　LT 刹车　A 攻击　RB 冲刺　Start 开始 / 暂停</span>
+      <a href="./coast-credits.html" target="_blank" rel="noopener">制作与授权</a>
+    </footer>
+    <div id="hud">
+      <div class="rank"><b id="pos">4</b> / 4</div>
+      <div class="distance">
+        <time id="time">0.000</time>
+        <div class="rail"><i id="routeFill"></i></div>
+        <span id="left">200 M</span>
+      </div>
+      <div class="meter">
+        <b id="speed">0</b> KM/H
+        <div class="rail"><i id="fuel"></i></div>
+        <small>BOOST</small>
+      </div>
+      <div id="cue"></div>
+      <div id="toast"></div>
+      <div id="fight"></div>
+    </div>
+    <div id="touch">
+      <div>
+        <button data-input="left" aria-label="左转">
+          <svg><use href="#arrow" /></svg></button
+        ><button data-input="right" aria-label="右转">
+          <svg style="transform: rotate(180deg)"><use href="#arrow" /></svg>
+        </button>
+      </div>
+      <div>
+        <button data-input="brake">刹车</button
+        ><button data-input="attack" aria-label="攻击">
+          <svg><use href="#punch" /></svg></button
+        ><button data-input="boost" aria-label="冲刺">
+          <svg><use href="#zap" /></svg>
+        </button>
+      </div>
+    </div>
+    <div id="rotate">请横屏骑行</div>
+    <div id="stats" hidden></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Inputs } from '../src/input.ts'
+
+class Button extends EventTarget {
+  active = new Set()
+  classList = { add: (key) => this.active.add(key), remove: (key) => this.active.delete(key) }
+  constructor(input) {
+    super()
+    this.dataset = { input }
+  }
+  setPointerCapture(id) {
+    this.captured = id
+  }
+  down(pointerId) {
+    this.dispatchEvent(Object.assign(new Event('pointerdown', { cancelable: true }), { pointerId }))
+    assert.equal(this.captured, pointerId)
+  }
+}
+
+function setup(touch) {
+  const buttons = ['left', 'right', 'brake', 'boost', 'attack'].map((n) => new Button(n))
+  globalThis.window = new EventTarget()
+  globalThis.document = {
+    body: { classList: { toggle() {}, add() {} } },
+    querySelectorAll: (selector) =>
+      selector === '[data-input]' ? buttons : buttons.filter((b) => b.active.has('active')),
+  }
+  let starts = 0,
+    pauses = 0
+  const inputs = new Inputs(
+    () => starts++,
+    () => pauses++,
+    touch,
+  )
+  return { inputs, buttons, actions: () => [starts, pauses] }
+}
+
+test('three simultaneous pointers, cancellation, lost capture, pause and brake', () => {
+  const {
+    inputs,
+    buttons: [left, right, brake, boost, attack],
+  } = setup(true)
+  left.down(4)
+  attack.down(7)
+  boost.down(9)
+  assert.deepEqual(inputs.read(), { steer: -1, gas: true, attack: true, boost: true, brake: false })
+  attack.onpointercancel({ pointerId: 7 })
+  assert.equal(inputs.read().attack, false)
+  assert.equal(inputs.read().boost, true)
+  left.onlostpointercapture({ pointerId: 4 })
+  assert.equal(inputs.read().steer, 0)
+  right.down(3)
+  brake.down(6)
+  assert.equal(inputs.read().gas, false)
+  assert.equal(inputs.read().steer, 1)
+  brake.onpointerup({ pointerId: 6 })
+  assert.equal(inputs.read().gas, true)
+  inputs.clear()
+  assert.deepEqual(inputs.read(), { steer: 0, gas: true, attack: false, boost: false, brake: false })
+  assert.equal([...right.active, ...boost.active].length, 0)
+})
+
+test('releasing one finger on a shared button preserves the second finger', () => {
+  const {
+    inputs,
+    buttons: [left],
+  } = setup(true)
+  left.down(1)
+  left.down(2)
+  left.onpointercancel({ pointerId: 2 })
+  assert.equal(inputs.read().steer, -1)
+  assert.ok(left.active.has('active'))
+  left.onpointerup({ pointerId: 1 })
+  assert.equal(inputs.read().steer, 0)
+  assert.equal(left.active.size, 0)
+})
+
+test('standard gamepad axes, triggers and edge-triggered Start/B', (t) => {
+  const { inputs, actions } = setup(false)
+  const pad = { axes: [0.04], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) }
+  Object.defineProperty(navigator, 'getGamepads', { value: () => [null, pad], configurable: true })
+  t.after(() => {
+    delete navigator.getGamepads
+  })
+  pad.buttons[9].pressed = true
+  inputs.read()
+  assert.equal(inputs.read().steer, 0)
+  assert.deepEqual(actions(), [1, 0])
+  for (const k of [0, 1, 5, 7]) pad.buttons[k].pressed = true
+  pad.axes[0] = -0.8
+  assert.deepEqual(inputs.read(), { steer: -0.8, brake: false, gas: true, attack: true, boost: true })
+  pad.buttons[6].pressed = true
+  assert.equal(inputs.read().gas, false)
+  assert.deepEqual(actions(), [1, 1])
+})
